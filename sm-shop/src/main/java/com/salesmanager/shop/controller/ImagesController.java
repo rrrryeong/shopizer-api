@@ -2,6 +2,7 @@ package com.salesmanager.shop.controller;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 
 import javax.annotation.PostConstruct;
@@ -12,6 +13,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.ResourceUtils;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -111,7 +115,11 @@ public class ImagesController {
 	 * @throws IOException
 	 */
 	@RequestMapping("/static/{storeCode}/{imageType}/{productCode}/{imageName}.{extension}")
-	public @ResponseBody byte[] printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageType, @PathVariable final String imageName, @PathVariable final String extension) throws IOException {
+	public ResponseEntity<byte[]> printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageType, @PathVariable final String imageName, @PathVariable final String extension) throws IOException {
+		byte[] sampleImage = getSampleProductImage(storeCode, productCode, imageName, extension);
+		if (sampleImage != null) {
+			return productImageResponse(sampleImage);
+		}
 
 		// product image
 		// example small product image -> /static/DEFAULT/products/TB12345/product1.jpg
@@ -140,10 +148,10 @@ public class ImagesController {
 			LOGGER.error("Cannot retrieve image " + imageName, e);
 		}
 		if(image!=null) {
-			return image.getFile().toByteArray();
+			return productImageResponse(image.getFile().toByteArray());
 		} else {
 			//empty image placeholder
-			return tempImage;
+			return productImageResponse(tempImage);
 		}
 
 	}
@@ -160,7 +168,11 @@ public class ImagesController {
 	 */
 	@RequestMapping(value="/static/products/{storeCode}/{productCode}/{imageSize}/{imageName}.{extension}",
 			produces = {"image/gif", "image/jpg", "image/png", "application/octet-stream"})
-	public @ResponseBody byte[] printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageSize, @PathVariable final String imageName, @PathVariable final String extension, HttpServletRequest request) throws IOException {
+	public ResponseEntity<byte[]> printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageSize, @PathVariable final String imageName, @PathVariable final String extension, HttpServletRequest request) throws IOException {
+		byte[] sampleImage = getSampleProductImage(storeCode, productCode, imageName, extension);
+		if (sampleImage != null) {
+			return productImageResponse(sampleImage);
+		}
 
 		// product image small
 		// example small product image -> /static/products/DEFAULT/TB12345/SMALL/product1.jpg
@@ -190,10 +202,10 @@ public class ImagesController {
 			LOGGER.error("Cannot retrieve image " + imageName, e);
 		}
 		if(image!=null) {
-			return image.getFile().toByteArray();
+			return productImageResponse(image.getFile().toByteArray());
 		} else {
 			//empty image placeholder
-			return tempImage;
+			return productImageResponse(tempImage);
 		}
 
 	}
@@ -210,7 +222,11 @@ public class ImagesController {
 	 */
 	@RequestMapping(value="/static/products/{storeCode}/{productCode}/{imageName}.{extension}",
 	produces = {"image/gif", "image/jpg", "image/png", "application/octet-stream"})
-	public @ResponseBody byte[] printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageName, @PathVariable final String extension, HttpServletRequest request) throws IOException {
+	public ResponseEntity<byte[]> printImage(@PathVariable final String storeCode, @PathVariable final String productCode, @PathVariable final String imageName, @PathVariable final String extension, HttpServletRequest request) throws IOException {
+		byte[] sampleImage = getSampleProductImage(storeCode, productCode, imageName, extension);
+		if (sampleImage != null) {
+			return productImageResponse(sampleImage);
+		}
 
 		// product image
 		// example small product image -> /static/products/DEFAULT/TB12345/product1.jpg?size=small
@@ -245,12 +261,41 @@ public class ImagesController {
 			LOGGER.error("Cannot retrieve image " + imageName, e);
 		}
 		if(image!=null) {
-			return image.getFile().toByteArray();
+			return productImageResponse(image.getFile().toByteArray());
 		} else {
 			//empty image placeholder
-			return tempImage;
+			return productImageResponse(tempImage);
 		}
 
 	}
 
+	private ResponseEntity<byte[]> productImageResponse(byte[] bytes) {
+		MediaType contentType = MediaType.APPLICATION_OCTET_STREAM;
+		if (bytes != null && bytes.length >= 8 && (bytes[0] & 0xff) == 0x89
+				&& bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G') {
+			contentType = MediaType.IMAGE_PNG;
+		} else if (bytes != null && bytes.length >= 3 && (bytes[0] & 0xff) == 0xff
+				&& (bytes[1] & 0xff) == 0xd8 && (bytes[2] & 0xff) == 0xff) {
+			contentType = MediaType.IMAGE_JPEG;
+		} else if (bytes != null && bytes.length >= 6 && bytes[0] == 'G'
+				&& bytes[1] == 'I' && bytes[2] == 'F') {
+			contentType = MediaType.IMAGE_GIF;
+		}
+		return ResponseEntity.ok().contentType(contentType).body(bytes);
+	}
+
+	private byte[] getSampleProductImage(String storeCode, String productCode, String imageName,
+			String extension) throws IOException {
+		if (!"DEFAULT".equals(storeCode) || !productCode.matches("SAMPLE_00[1-9]|SAMPLE_010")
+				|| !productCode.equals(imageName) || !"png".equalsIgnoreCase(extension)) {
+			return null;
+		}
+		ClassPathResource resource = new ClassPathResource("static/sample-products/" + productCode + ".png");
+		if (!resource.exists()) {
+			return null;
+		}
+		try (InputStream stream = resource.getInputStream()) {
+			return stream.readAllBytes();
+		}
+	}
 }

@@ -103,6 +103,22 @@ Access the headless web application at: http://localhost:8080/swagger-ui.html
 
 
 The instructions above will let you run the application with default settings and configurations.
+
+When the backend starts with an H2 database, it seeds 10 home decor sample products
+in the `DEFAULT` store under the `인테리어 소품` category: a table lamp, vase, rug,
+cushion, mirror, wall shelf, curtains, framed print, candle, and storage basket.
+The default H2 store uses Korean (`ko`) and Korean won (`KRW`). Each product includes
+a Korean description, a sample product PNG, a base price in won, and 100 units of stock.
+Won prices are displayed with grouping and the `원` suffix, for example `59,000원`.
+Sample images are bundled in `sm-shop/src/main/resources/static/sample-products`
+and served through the existing product image routes.
+The loader checks SKUs `SAMPLE_001` through `SAMPLE_010` on every startup and only
+creates missing products, so existing products and their edits are preserved.
+Reference data is initialized before the sample products are loaded.
+
+To disable sample products, pass `--db.init.sample-products=false` when starting
+the backend (or set `DB_INIT_SAMPLE_PRODUCTS=false`). Setting `db.init.data=false`
+also disables this loader. Sample products are never seeded into other database engines.
 Please read the instructions on how to connect to MySQL, configure an email server and configure other subsystems
 
 

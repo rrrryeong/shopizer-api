@@ -306,6 +306,10 @@ public class ProductPriceUtils {
 			LOGGER.error("Cannot create currency or locale instance for store " + store.getCode());
 		}
 
+		if ("KRW".equals(currency.getCurrencyCode())) {
+			return formatKoreanWon(amount);
+		}
+
 		NumberFormat currencyInstance = null;
 
 		if (store.isCurrencyFormatNational()) {
@@ -327,10 +331,18 @@ public class ProductPriceUtils {
 		}
 
 		Currency curr = currency.getCurrency();
+		if ("KRW".equals(curr.getCurrencyCode())) {
+			return formatKoreanWon(amount);
+		}
 		NumberFormat currencyInstance = NumberFormat.getCurrencyInstance(locale);
 		currencyInstance.setCurrency(curr);
 		return currencyInstance.format(amount.doubleValue());
 
+	}
+
+	private String formatKoreanWon(BigDecimal amount) {
+		NumberFormat format = NumberFormat.getIntegerInstance(Locale.KOREA);
+		return format.format(amount) + "원";
 	}
 
 	/**
