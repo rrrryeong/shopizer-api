@@ -17,12 +17,10 @@ import com.salesmanager.core.business.exception.ConversionException;
 import com.salesmanager.core.business.exception.ServiceException;
 import com.salesmanager.core.business.services.reference.country.CountryService;
 import com.salesmanager.core.business.services.reference.language.LanguageService;
-import com.salesmanager.core.business.services.reference.zone.ZoneService;
 import com.salesmanager.core.business.utils.AbstractDataPopulator;
 import com.salesmanager.core.model.merchant.MerchantStore;
 import com.salesmanager.core.model.reference.country.Country;
 import com.salesmanager.core.model.reference.language.Language;
-import com.salesmanager.core.model.reference.zone.Zone;
 import com.salesmanager.shop.model.content.ReadableImage;
 import com.salesmanager.shop.model.entity.ReadableAudit;
 import com.salesmanager.shop.model.references.MeasureUnit;
@@ -47,8 +45,6 @@ public class ReadableMerchantStorePopulator extends
 	@Autowired
 	private CountryService countryService;
 	@Autowired
-	private ZoneService zoneService;
-	@Autowired
 	@Qualifier("img")
 	private ImageFilePath filePath;
 	@Autowired
@@ -61,7 +57,6 @@ public class ReadableMerchantStorePopulator extends
 			ReadableMerchantStore target, MerchantStore store, Language language)
 			throws ConversionException {
 		Validate.notNull(countryService,"Must use setter for countryService");
-		Validate.notNull(zoneService,"Must use setter for zoneService");
 		
 		if(target == null) {
 			target = new ReadableMerchantStore();
@@ -109,12 +104,6 @@ public class ReadableMerchantStorePopulator extends
 		
 		if(source.getZone()!=null) {
 			address.setStateProvince(source.getZone().getCode());
-			try {
-				Zone z = zoneService.getZones(language).get(source.getZone().getCode());
-				address.setStateProvince(z.getCode());
-			} catch (ServiceException e) {
-				logger.error("Cannot get Zone", e);
-			}
 		}
 		
 		
