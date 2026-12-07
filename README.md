@@ -104,6 +104,25 @@ Access the headless web application at: http://localhost:8080/swagger-ui.html
 
 The instructions above will let you run the application with default settings and configurations.
 
+### Run with Supabase PostgreSQL
+
+Create a Supabase project and copy the **Session pooler** host and user from its
+Connect dialog (port 5432). Keep the database password out of Git. PostgreSQL
+initialization creates Korean (`ko`), South Korea (`KR`), Korean won (`KRW`),
+and the required default store data. It does not import the local H2 database.
+
+```sh
+cp sm-shop/.env.example sm-shop/.env.local
+# Edit sm-shop/.env.local with the Session pooler host, user, and DB password.
+./mvnw -pl sm-shop -am -DskipTests package
+./sm-shop/run-postgres.sh
+```
+
+The runner loads `.env.local` and activates the `postgres` profile. Verify the
+connection at `http://localhost:8080/actuator/health/db`; its `database` field
+should be `PostgreSQL`. Running `spring-boot:run` without the profile uses the
+project's default H2 configuration.
+
 When the backend starts with an H2 database, it seeds 10 home decor sample products
 in the `DEFAULT` store under the `인테리어 소품` category: a table lamp, vase, rug,
 cushion, mirror, wall shelf, curtains, framed print, candle, and storage basket.

@@ -9,6 +9,7 @@ import java.util.Map;
 import javax.inject.Inject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.salesmanager.core.business.exception.ServiceException;
@@ -95,6 +96,9 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 	protected PermissionService   permissionService;
 
 	private String name;
+
+	@Value("${db.init.korea-only:false}")
+	private boolean koreaOnly;
 	
 	public boolean isEmpty() {
 		return languageService.count() == 0;
@@ -107,10 +111,14 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 		createSecurityGroups();
 		createLanguages();
 		createCountries();
-		createZones();
+		if (!koreaOnly) {
+			createZones();
+		}
 		createCurrencies();
 		createSubReferences();
-		createModules();
+		if (!koreaOnly) {
+			createModules();
+		}
 		createMerchant();
 
 
@@ -245,7 +253,7 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 	private void createCurrencies() throws ServiceException {
 		LOGGER.info(String.format("%s : Populating Currencies ", name));
 
-		for (String code : SchemaConstant.CURRENCY_MAP.keySet()) {
+		for (String code : (koreaOnly ? java.util.Collections.singleton("KRW") : SchemaConstant.CURRENCY_MAP.keySet())) {
   
             try {
             	java.util.Currency c = java.util.Currency.getInstance(code);
@@ -271,7 +279,7 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 	private void createCountries() throws ServiceException {
 		LOGGER.info(String.format("%s : Populating Countries ", name));
 		List<Language> languages = languageService.list();
-		for(String code : SchemaConstant.COUNTRY_ISO_CODE) {
+		for(String code : (koreaOnly ? new String[] {"KR"} : SchemaConstant.COUNTRY_ISO_CODE)) {
 			Locale locale = SchemaConstant.LOCALES.get(code);
 			if (locale != null) {
 				Country country = new Country(code);
@@ -368,7 +376,7 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 	
 	private void createLanguages() throws ServiceException {
 		LOGGER.info(String.format("%s : Populating Languages ", name));
-		for(String code : SchemaConstant.LANGUAGE_ISO_CODE) {
+		for(String code : (koreaOnly ? new String[] {"ko"} : SchemaConstant.LANGUAGE_ISO_CODE)) {
 			Language language = new Language(code);
 			languageService.create(language);
 		}
@@ -379,27 +387,27 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 		
 		Date date = new Date(System.currentTimeMillis());
 		
-		Language en = languageService.getByCode("en");
-		Country ca = countryService.getByCode("CA");
-		Currency currency = currencyService.getByCode("CAD");
-		Zone qc = zoneService.getByCode("QC");
+		Language language = languageService.getByCode(koreaOnly ? "ko" : "en");
+		Country country = countryService.getByCode(koreaOnly ? "KR" : "CA");
+		Currency currency = currencyService.getByCode(koreaOnly ? "KRW" : "CAD");
+		Zone zone = koreaOnly ? null : zoneService.getByCode("QC");
 		
 		List<Language> supportedLanguages = new ArrayList<Language>();
-		supportedLanguages.add(en);
+		supportedLanguages.add(language);
 		
 		//create a merchant
 		MerchantStore store = new MerchantStore();
-		store.setCountry(ca);
+		store.setCountry(country);
 		store.setCurrency(currency);
-		store.setDefaultLanguage(en);
+		store.setDefaultLanguage(language);
 		store.setInBusinessSince(date);
-		store.setZone(qc);
+		store.setZone(zone);
 		store.setStorename("Shopizer");
-		store.setStorephone("888-888-8888");
+		store.setStorephone(koreaOnly ? "000-0000-0000" : "888-888-8888");
 		store.setCode(MerchantStore.DEFAULT_STORE);
-		store.setStorecity("My city");
-		store.setStoreaddress("1234 Street address");
-		store.setStorepostalcode("H2H-2H2");
+		store.setStorecity(koreaOnly ? "서울" : "My city");
+		store.setStoreaddress(koreaOnly ? "서울" : "1234 Street address");
+		store.setStorepostalcode(koreaOnly ? "00000" : "H2H-2H2");
 		store.setStoreEmailAddress("contact@shopizer.com");
 		store.setDomainName("localhost:8080");
 		store.setStoreTemplate("december");
@@ -420,7 +428,7 @@ public class InitializationDatabaseImpl implements InitializationDatabase {
 		defaultManufacturer.setMerchantStore(store);
 		
 		ManufacturerDescription manufacturerDescription = new ManufacturerDescription();
-		manufacturerDescription.setLanguage(en);
+		manufacturerDescription.setLanguage(language);
 		manufacturerDescription.setName("DEFAULT");
 		manufacturerDescription.setManufacturer(defaultManufacturer);
 		manufacturerDescription.setDescription("DEFAULT");

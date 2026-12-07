@@ -31,3 +31,7 @@ sm-shop/src/main/resources/database.properties
 .DS_Store
 
 .mvnw/*.jar
+
+# Local Supabase credentials
+/sm-shop/.env.local
+/sm-shop/.env.local.backup
