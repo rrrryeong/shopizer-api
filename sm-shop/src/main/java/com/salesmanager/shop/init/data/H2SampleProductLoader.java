@@ -38,6 +38,7 @@ import com.salesmanager.core.model.reference.language.Language;
 
 /** Seeds the default H2 store after the reference data has been initialized. */
 @Component
+@org.springframework.core.annotation.Order(0)
 @DependsOn("initializationLoader")
 @ConditionalOnProperty(name = {"db.init.data", "db.init.sample-products"},
         havingValue = "true", matchIfMissing = true)

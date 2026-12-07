@@ -17,6 +17,10 @@ public class ReadableShoppingCart extends ShoppingCartEntity {
 	/**
 	 * 
 	 */
+    private String customerCouponId;
+    public String getCustomerCouponId() { return customerCouponId; }
+    public void setCustomerCouponId(String id) { customerCouponId = id; }
+
 	private static final long serialVersionUID = 1L;
 	
 	private String code;

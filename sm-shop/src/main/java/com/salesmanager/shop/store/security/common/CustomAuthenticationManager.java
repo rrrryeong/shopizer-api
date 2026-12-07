@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import io.jsonwebtoken.JwtException;
 
 /**
  * Abstract authentication manager to be used by various internal Authentication manager
@@ -48,7 +49,7 @@ public abstract class CustomAuthenticationManager {
 				// authentication
 				return;
 			}
-		} catch (AuthenticationException failed) {
+		} catch (AuthenticationException | JwtException failed) {
 			// Authentication failed
 			unsuccess(request, response);
 			return;

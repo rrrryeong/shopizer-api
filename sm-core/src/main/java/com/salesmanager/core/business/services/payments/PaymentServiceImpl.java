@@ -1,5 +1,7 @@
 package com.salesmanager.core.business.services.payments;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.salesmanager.core.business.services.coupon.CouponService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
@@ -51,6 +53,14 @@ import com.salesmanager.core.modules.utils.Encryption;
 
 @Service("paymentService")
 public class PaymentServiceImpl implements PaymentService {
+    @Inject
+    private LocalCheckoutSupport localCheckoutSupport;
+    @javax.persistence.PersistenceContext
+    private javax.persistence.EntityManager refundEntityManager;
+
+    @Inject
+    private CouponService couponService;
+
 	
 	
 	private static final Logger LOGGER = LoggerFactory.getLogger(PaymentServiceImpl.class);
@@ -312,6 +322,26 @@ public class PaymentServiceImpl implements PaymentService {
 		
 		BigDecimal amount = order.getTotal();
 
+        if (LocalCheckoutSupport.MODULE.equals(payment.getModuleName())) {
+            if (!localCheckoutSupport.isAssumedPaidEnabled()) {
+                throw new ServiceException(ServiceException.EXCEPTION_VALIDATION,
+                        "Assumed payment is only available for local H2 checkout");
+            }
+            if (payment.getPaymentType() != PaymentType.MONEYORDER
+                    || payment.getTransactionType() != TransactionType.AUTHORIZECAPTURE) {
+                throw new ServiceException(ServiceException.EXCEPTION_VALIDATION,
+                        "Invalid assumed payment type");
+            }
+            Transaction assumed = new Transaction();
+            assumed.setAmount(amount);
+            assumed.setTransactionDate(new Date());
+            assumed.setTransactionType(TransactionType.AUTHORIZECAPTURE);
+            assumed.setPaymentType(PaymentType.MONEYORDER);
+            assumed.setTransactionDetails(java.util.Collections.singletonMap("assumedPaid", "true"));
+            order.setStatus(OrderStatus.PROCESSED);
+            return assumed;
+        }
+
 		//must have a shipping module configured
 		Map<String, IntegrationConfiguration> modules = this.getPaymentModulesConfigured(store);
 		if(modules==null){
@@ -471,6 +501,7 @@ public class PaymentServiceImpl implements PaymentService {
 	}
 
 	@Override
+    @Transactional(rollbackFor = Exception.class)
 	public Transaction processRefund(Order order, Customer customer,
 			MerchantStore store, BigDecimal amount)
 			throws ServiceException {
@@ -483,9 +514,12 @@ public class PaymentServiceImpl implements PaymentService {
 		Validate.notNull(order.getOrderTotal());
 		
 		
-		BigDecimal orderTotal = order.getTotal();
+        // Serialize refunds using the persisted remaining paid balance.
+        order = refundEntityManager.find(Order.class, order.getId(), javax.persistence.LockModeType.PESSIMISTIC_WRITE);
+        refundEntityManager.refresh(order);
+        BigDecimal orderTotal = order.getTotal();
 		
-		if(amount.doubleValue()>orderTotal.doubleValue()) {
+		if(amount.signum() <= 0 || amount.compareTo(orderTotal) > 0) {
 			throw new ServiceException("Invalid amount, the refunded amount is greater than the total allowed");
 		}
 
@@ -509,7 +543,7 @@ public class PaymentServiceImpl implements PaymentService {
 		}
 		
 		boolean partial = false;
-		if(amount.doubleValue()!=order.getTotal().doubleValue()) {
+		if(amount.compareTo(order.getTotal()) != 0) {
 			partial = true;
 		}
 		
@@ -523,7 +557,10 @@ public class PaymentServiceImpl implements PaymentService {
 		}
 		
 		Transaction transaction = paymentModule.refund(partial, store, refundable, order, amount, configuration, integrationModule);
-		transaction.setOrder(order);
+        transaction.setAmount(amount);
+        transaction.setTransactionType(TransactionType.REFUND);
+        if (transaction.getTransactionDate() == null) transaction.setTransactionDate(new Date());
+        transaction.setOrder(order);
 		transactionService.create(transaction);
 		
         OrderTotal refund = new OrderTotal();
@@ -563,6 +600,7 @@ public class PaymentServiceImpl implements PaymentService {
         order.getOrderHistory().add(orderHistory);
         
         orderService.saveOrUpdate(order);
+        if (orderTotal.signum() == 0) couponService.restoreAfterCommit(order);
 
 		return transaction;
 	}

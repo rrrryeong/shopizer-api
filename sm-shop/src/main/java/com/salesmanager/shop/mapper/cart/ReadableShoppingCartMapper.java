@@ -256,7 +256,8 @@ public class ReadableShoppingCartMapper implements Mapper<ShoppingCart, Readable
 
 			// OrdetTotalSummary contains all calculations
 
-			OrderTotalSummary orderSummary = shoppingCartCalculationService.calculate(source, store, language);
+			destination.setCustomerCouponId(source.getCustomerCouponId());
+            OrderTotalSummary orderSummary = shoppingCartCalculationService.calculate(source, store, language);
 
 			if (CollectionUtils.isNotEmpty(orderSummary.getTotals())) {
 

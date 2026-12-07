@@ -57,6 +57,16 @@ public class OrderProduct extends SalesManagerEntity<Long, OrderProduct> {
 	@OneToMany(mappedBy = "orderProduct", cascade = CascadeType.ALL)
 	private Set<OrderProductDownload> downloads = new HashSet<OrderProductDownload>();
 	
+    @javax.persistence.Transient
+    private Long shoppingCartItemId;
+    @JsonIgnore
+    public Long getShoppingCartItemId() { return shoppingCartItemId; }
+    public void setShoppingCartItemId(Long id) { shoppingCartItemId = id; }
+    @Column(name = "COUPON_DISCOUNT", precision = 19, scale = 4)
+    private BigDecimal couponDiscount;
+    public BigDecimal getCouponDiscount() { return couponDiscount; }
+    public void setCouponDiscount(BigDecimal value) { couponDiscount = value; }
+
 	public OrderProduct() {
 	}
 

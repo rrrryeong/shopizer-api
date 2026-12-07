@@ -86,6 +86,7 @@ public class OrderProductPopulator extends
 				target.getDownloads().add(orderProductDownload);
 			}
 
+            target.setShoppingCartItemId(source.getId());
 			target.setOneTimeCharge(source.getItemPrice());	
 			target.setProductName(source.getProduct().getDescriptions().iterator().next().getName());
 			target.setProductQuantity(source.getQuantity());

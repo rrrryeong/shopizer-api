@@ -1,5 +1,7 @@
 package com.salesmanager.shop.store.controller.order.facade;
 
+import com.salesmanager.core.model.coupon.CouponException;
+import com.salesmanager.core.business.services.coupon.CouponService;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -112,6 +114,9 @@ import com.salesmanager.shop.utils.LocaleUtils;
 
 @Service("orderFacade")
 public class OrderFacadeImpl implements OrderFacade {
+    @Inject
+    private CouponService couponService;
+
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(OrderFacadeImpl.class);
 
@@ -247,6 +252,10 @@ public class OrderFacadeImpl implements OrderFacade {
 			if (!StringUtils.isBlank(o.getCartCode())) {
 
 				ShoppingCart shoppingCart = shoppingCartFacade.getShoppingCartModel(o.getCartCode(), store);
+                summary.setCustomerCouponId(shoppingCart.getCustomerCouponId());
+                summary.setCouponCustomerId(customer.getId());
+                summary.setCouponCartCode(shoppingCart.getShoppingCartCode());
+                summary.setCouponAttemptKey(o.getPaymentAttemptId());
 
 				// promo code
 				if (!StringUtils.isBlank(shoppingCart.getPromoCode())) {
@@ -1215,7 +1224,16 @@ public class OrderFacadeImpl implements OrderFacade {
 				throw new ServiceException("Shopping cart with id " + shoppingCartId + " does not exist");
 			}
 
-			Set<ShoppingCartItem> shoppingCartItems = cart.getLineItems();
+            if (cart.getCustomerCouponId() != null) {
+                Order completed = couponService.completed(store.getId(), customer.getId(), cart.getShoppingCartCode(), order.getPaymentAttemptId());
+                if (completed != null) return completed;
+                if (order.getCustomerId() == null || customer.isAnonymous())
+                    throw new CouponException("CART_NOT_OWNED");
+                couponService.requireCart(cart, store.getId(), customer.getId());
+                // Refresh product prices before conversion and final payment validation.
+                orderService.calculateShoppingCartTotal(cart, customer, store, language);
+            }
+            Set<ShoppingCartItem> shoppingCartItems = cart.getLineItems();
 
 			List<ShoppingCartItem> items = new ArrayList<ShoppingCartItem>(shoppingCartItems);
 
@@ -1268,7 +1286,12 @@ public class OrderFacadeImpl implements OrderFacade {
 			OrderSummary orderSummary = new OrderSummary();
 			orderSummary.setShippingSummary(shippingSummary);
 			List<ShoppingCartItem> itemsSet = new ArrayList<ShoppingCartItem>(cart.getLineItems());
-			orderSummary.setProducts(itemsSet);
+            orderSummary.setProducts(itemsSet);
+            orderSummary.setCustomerCouponId(cart.getCustomerCouponId());
+            orderSummary.setCouponCustomerId(customer.getId());
+            orderSummary.setCouponCartCode(cart.getShoppingCartCode());
+            orderSummary.setCouponAttemptKey(order.getPaymentAttemptId());
+            orderSummary.setPromoCode(cart.getPromoCode());
 
 			orderTotalSummary = orderService.caculateOrderTotal(orderSummary, customer, store, language);
 

@@ -3,6 +3,9 @@
  */
 package com.salesmanager.shop.store.controller.customer.facade;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.salesmanager.core.model.coupon.CouponException;
+import com.salesmanager.core.business.services.coupon.CouponService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -101,6 +104,9 @@ import com.salesmanager.shop.utils.LocaleUtils;
 
 @Service("customerFacade")
 public class CustomerFacadeImpl implements CustomerFacade {
+  @Inject
+  private CouponService couponService;
+
 
   private static final Logger LOG = LoggerFactory.getLogger(CustomerFacadeImpl.class);
   public final static int USERNAME_LENGTH = 6;
@@ -343,9 +349,13 @@ public class CustomerFacadeImpl implements CustomerFacade {
 
 
   @Override
+  @Transactional(rollbackFor = Exception.class)
   public PersistableCustomer registerCustomer(final PersistableCustomer customer,
       final MerchantStore merchantStore, Language language) throws Exception {
     LOG.info("Starting customer registration process..");
+    if (customer.getId() != null && customer.getId() > 0) {
+      throw new CouponException("INVALID_SIGNUP_CUSTOMER_ID");
+    }
 
     if (userExist(customer.getUserName())) {
       throw new UserAlreadyExistException("User already exist");
@@ -360,6 +370,12 @@ public class CustomerFacadeImpl implements CustomerFacade {
 
     LOG.info("About to persist customer to database.");
     customerService.saveOrUpdate(customerModel);
+    try {
+      couponService.issueSignup(customerModel, merchantStore);
+    } catch (RuntimeException e) {
+      LOG.error("Signup coupon issuance failed store={} customer={}", merchantStore.getId(), customerModel.getId(), e);
+      throw e;
+    }
 
     LOG.info("Returning customer data to controller..");
     // return customerEntityPoulator(customerModel,merchantStore);
@@ -499,6 +515,8 @@ public class CustomerFacadeImpl implements CustomerFacade {
     Customer customerModel = customerService.getById(userId);
     Map<String, Country> countriesMap = countryService.getCountriesMap(language);
     Country country = countriesMap.get(address.getCountry());
+    if (country == null) country = countryService.getByCode(address.getCountry());
+    if (country == null) throw new ConversionException("Unsupported country code " + address.getCountry());
 
     if (customerModel == null) {
       LOG.error("Customer with ID {} does not exists..", userId);
@@ -1049,13 +1067,13 @@ public class CustomerFacadeImpl implements CustomerFacade {
     	  customer.getDelivery().setAddress(customer.getBilling().getAddress());
       }
       if(StringUtils.isBlank(customer.getDelivery().getCity())) {
-    	  customer.getDelivery().setAddress(customer.getBilling().getCity());
+          customer.getDelivery().setCity(customer.getBilling().getCity());
       }
       if(StringUtils.isBlank(customer.getDelivery().getPostalCode())) {
-    	  customer.getDelivery().setAddress(customer.getBilling().getPostalCode());
+          customer.getDelivery().setPostalCode(customer.getBilling().getPostalCode());
       }
       if(StringUtils.isBlank(customer.getDelivery().getCountryCode())) {
-    	  customer.getDelivery().setAddress(customer.getDelivery().getCountryCode());
+          customer.getDelivery().setCountry(customer.getBilling().getCountry());
       }
     }
     

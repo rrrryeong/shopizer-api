@@ -92,10 +92,11 @@ public class OrderTotalApi {
       Principal principal = request.getUserPrincipal();
       String userName = principal.getName();
 
-      Customer customer = customerService.getByNick(userName);
+      Customer customer = customerService.getByNick(userName, merchantStore.getId());
 
       if (customer == null) {
         response.sendError(503, "Error while getting user details to calculate shipping quote");
+        return null;
       }
 
       ShoppingCart shoppingCart = shoppingCartFacade.getShoppingCartModel(id, merchantStore);
@@ -131,6 +132,10 @@ public class OrderTotalApi {
       List<ShoppingCartItem> itemsSet =
           new ArrayList<ShoppingCartItem>(shoppingCart.getLineItems());
       orderSummary.setProducts(itemsSet);
+      orderSummary.setCustomerCouponId(shoppingCart.getCustomerCouponId());
+      orderSummary.setCouponCustomerId(shoppingCart.getCustomerId());
+      orderSummary.setCouponCartCode(shoppingCart.getShoppingCartCode());
+      orderSummary.setPromoCode(shoppingCart.getPromoCode());
 
       orderTotalSummary =
           orderService.caculateOrderTotal(orderSummary, customer, merchantStore, language);
@@ -201,6 +206,10 @@ public class OrderTotalApi {
       List<ShoppingCartItem> itemsSet =
           new ArrayList<ShoppingCartItem>(shoppingCart.getLineItems());
       orderSummary.setProducts(itemsSet);
+      orderSummary.setCustomerCouponId(shoppingCart.getCustomerCouponId());
+      orderSummary.setCouponCustomerId(shoppingCart.getCustomerId());
+      orderSummary.setCouponCartCode(shoppingCart.getShoppingCartCode());
+      orderSummary.setPromoCode(shoppingCart.getPromoCode());
 
       orderTotalSummary = orderService.caculateOrderTotal(orderSummary, merchantStore, language);
 

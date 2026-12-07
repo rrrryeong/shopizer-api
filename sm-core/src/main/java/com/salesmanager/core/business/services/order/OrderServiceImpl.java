@@ -1,5 +1,8 @@
 package com.salesmanager.core.business.services.order;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.salesmanager.core.model.coupon.CouponException;
+import com.salesmanager.core.business.services.coupon.CouponService;
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -13,6 +16,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -72,6 +76,9 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
     private static final Logger LOGGER = LoggerFactory.getLogger(OrderServiceImpl.class);
 
     @Inject
+    private CouponService couponService;
+
+    @Inject
     private InvoiceModule invoiceModule;
 
     @Inject
@@ -107,10 +114,13 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void addOrderStatusHistory(Order order, OrderStatusHistory history) throws ServiceException {
         order.getOrderHistory().add(history);
         history.setOrder(order);
+        order.setStatus(history.getStatus());
         update(order);
+        if (history.getStatus() == OrderStatus.CANCELED) couponService.restoreAfterCommit(order);
     }
 
     @Override
@@ -143,8 +153,53 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
     	}
 
 
-    	//first process payment
-    	Transaction processTransaction = paymentService.processPayment(customer, store, payment, items, order);
+        com.salesmanager.core.model.coupon.CouponAttempt couponAttempt = null;
+        OrderSummary couponContext = summary.getCouponContext();
+        if (couponContext != null) {
+            ShoppingCart selectedCart = shoppingCartService.getByCode(couponContext.getCouponCartCode(), store);
+            couponService.requireCart(selectedCart, store.getId(), customer.getId());
+            if (!couponContext.getCustomerCouponId().equals(selectedCart.getCustomerCouponId()))
+                throw new CouponException("COUPON_SELECTION_CHANGED");
+            OrderSummary freshContext = new OrderSummary();
+            freshContext.setProducts(new ArrayList<>(selectedCart.getLineItems()));
+            freshContext.setCustomerCouponId(selectedCart.getCustomerCouponId());
+            freshContext.setCouponCustomerId(customer.getId());
+            freshContext.setCouponCartCode(selectedCart.getShoppingCartCode());
+            freshContext.setCouponAttemptKey(couponContext.getCouponAttemptKey());
+            freshContext.setPromoCode(selectedCart.getPromoCode());
+            freshContext.setShippingSummary(couponContext.getShippingSummary());
+            OrderTotalSummary freshTotals;
+            try { freshTotals = caculateOrder(freshContext, customer, store, store.getDefaultLanguage()); }
+            catch (Exception e) { throw new ServiceException(e); }
+            if (freshTotals.getTotal().compareTo(summary.getTotal()) != 0)
+                throw new CouponException("CART_PRICE_CHANGED");
+            Map<Long, ShoppingCartItem> byLine = new HashMap<>();
+            for (ShoppingCartItem item : freshContext.getProducts()) byLine.put(item.getId(), item);
+            if (byLine.size() != order.getOrderProducts().size())
+                throw new CouponException("CART_PRICE_CHANGED");
+            for (OrderProduct product : order.getOrderProducts()) {
+                ShoppingCartItem item = byLine.get(product.getShoppingCartItemId());
+                if (item == null || !Objects.equals(product.getSku(), item.getSku())
+                        || product.getProductQuantity() != item.getQuantity()
+                        || product.getOneTimeCharge().compareTo(item.getItemPrice()) != 0)
+                    throw new CouponException("CART_PRICE_CHANGED");
+                product.setCouponDiscount(freshContext.getCouponAllocations().get(item));
+            }
+            couponAttempt = couponService.reserve(freshContext, customer, store, freshContext.getCouponSubtotal());
+            Map<String, String> metadata = payment.getPaymentMetaData() == null ? new HashMap<>() : new HashMap<>(payment.getPaymentMetaData());
+            metadata.put("couponPaymentAttemptId", couponAttempt.getRequestKey());
+            payment.setPaymentMetaData(metadata);
+        }
+        boolean paymentReturned = false;
+        try {
+        Transaction processTransaction;
+        if (couponAttempt != null && order.getTotal().signum() == 0) {
+            processTransaction = null;
+            order.setStatus(OrderStatus.PROCESSED);
+        } else {
+            processTransaction = paymentService.processPayment(customer, store, payment, items, order);
+        }
+        paymentReturned = true;
 
     	if(order.getOrderHistory()==null || order.getOrderHistory().size()==0 || order.getStatus()==null) {
     		OrderStatus status = order.getStatus();
@@ -194,7 +249,7 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
         Set<OrderProduct> products = order.getOrderProducts();
         for(OrderProduct orderProduct : products) {
             orderProduct.getProductQuantity();
-            Product p = productService.getById(orderProduct.getId());
+            Product p = productService.getBySku(orderProduct.getSku(), store, store.getDefaultLanguage());
             if(p == null)
                 throw new ServiceException(ServiceException.EXCEPTION_INVENTORY_MISMATCH);
             for(ProductAvailability availability : p.getAvailabilities()) {
@@ -211,7 +266,22 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
 
 
 
-    	return order;
+        if (couponAttempt != null) couponService.completeAfterCommit(couponAttempt.getId(), order);
+        return order;
+        } catch (Exception failure) {
+            if (couponAttempt != null) {
+                boolean definite = !paymentReturned && failure instanceof ServiceException
+                        && (((ServiceException) failure).getExceptionType() == ServiceException.EXCEPTION_PAYMENT_DECLINED
+                        || ((ServiceException) failure).getExceptionType() == ServiceException.EXCEPTION_TRANSACTION_DECLINED
+                        || (failure.getClass() == ServiceException.class
+                        && ((ServiceException) failure).getExceptionType() == ServiceException.EXCEPTION_VALIDATION));
+                try { couponService.failed(couponAttempt.getId(), definite); }
+                catch (Exception recordingFailure) { LOGGER.error("Cannot record coupon payment outcome attempt=" + couponAttempt.getId(), recordingFailure); }
+            }
+            if (failure instanceof ServiceException) throw (ServiceException) failure;
+            if (failure instanceof RuntimeException) throw (RuntimeException) failure;
+            throw new ServiceException(failure);
+        }
     }
 
     private OrderTotalSummary caculateOrder(OrderSummary summary, Customer customer, final MerchantStore store, final Language language) throws Exception {
@@ -297,6 +367,30 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
         }
 
 
+        if (summary.getCustomerCouponId() != null) {
+            Long owner = customer == null ? summary.getCouponCustomerId() : customer.getId();
+            BigDecimal reduction;
+            summary.getProducts().sort(java.util.Comparator.comparing(ShoppingCartItem::getId,
+                    java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
+            List<BigDecimal> bases = summary.getProducts().stream()
+                    .map(i -> i.getItemPrice().multiply(BigDecimal.valueOf(i.getQuantity())))
+                    .collect(Collectors.toList());
+            // Coupon eligibility and allocations cover merchandise, excluding ancillary one-time fees.
+            BigDecimal merchandise = bases.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+            reduction = couponService.discount(summary.getCustomerCouponId(), store, owner, merchandise, summary.getPromoCode());
+            summary.setCouponSubtotal(merchandise);
+            List<BigDecimal> allocated = com.salesmanager.core.business.services.coupon.CouponAmounts.allocate(
+                    bases, reduction, CouponService.scale(store));
+            summary.getCouponAllocations().clear();
+            for (int i = 0; i < allocated.size(); i++) summary.getCouponAllocations().put(summary.getProducts().get(i), allocated.get(i));
+            OrderTotal couponTotal = new OrderTotal();
+            couponTotal.setModule("coupon"); couponTotal.setOrderTotalCode(Constants.OT_DISCOUNT_TITLE);
+            couponTotal.setTitle("order.total.coupon"); couponTotal.setText(summary.getCustomerCouponId());
+            couponTotal.setOrderTotalType(OrderTotalType.SUBTOTAL); couponTotal.setSortOrder(15); couponTotal.setValue(reduction);
+            orderTotals.add(couponTotal);
+            subTotal = subTotal.subtract(reduction);
+            totalSummary.setCouponContext(summary);
+        }
         totalSummary.setSubTotal(subTotal);
         grandTotal=grandTotal.add(subTotal);
 
@@ -432,6 +526,9 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
 
     	OrderSummary orderSummary = new OrderSummary();
     	orderSummary.setOrderSummaryType(OrderSummaryType.SHOPPINGCART);
+        orderSummary.setCustomerCouponId(shoppingCart.getCustomerCouponId());
+        orderSummary.setCouponCustomerId(shoppingCart.getCustomerId());
+        orderSummary.setCouponCartCode(shoppingCart.getShoppingCartCode());
 
     	if(!StringUtils.isBlank(shoppingCart.getPromoCode())) {
     		Date promoDateAdded = shoppingCart.getPromoAdded();//promo valid 1 day

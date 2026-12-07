@@ -29,6 +29,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.salesmanager.core.model.customer.Customer;
+import com.salesmanager.core.business.services.coupon.CouponService;
+import com.salesmanager.shop.model.coupon.ReadableCustomerCoupon;
 import com.salesmanager.core.model.merchant.MerchantStore;
 import com.salesmanager.core.model.reference.language.Language;
 import com.salesmanager.shop.constants.Constants;
@@ -78,6 +80,9 @@ public class AuthenticateCustomerApi {
     
     @Inject
     private CustomerFacade customerFacade;
+
+    @Inject
+    private CouponService couponService;
     
     @Inject
     private StoreFacade storeFacade;
@@ -93,7 +98,7 @@ public class AuthenticateCustomerApi {
      */
     @RequestMapping( value={"/customer/register"}, method=RequestMethod.POST, produces ={ "application/json" })
     @ResponseStatus(HttpStatus.CREATED)
-    @ApiOperation(httpMethod = "POST", value = "Registers a customer to the application", notes = "Used as self-served operation",response = AuthenticationResponse.class)
+    @ApiOperation(httpMethod = "POST", value = "Registers a customer to the application", notes = "Used as self-served operation",response = RegistrationResponse.class)
 	@ApiImplicitParams({ @ApiImplicitParam(name = "store", dataType = "string", defaultValue = "DEFAULT"),
 		@ApiImplicitParam(name = "lang", dataType = "string", defaultValue = "en") })
     @ResponseBody
@@ -142,7 +147,10 @@ public class AuthenticateCustomerApi {
             final String token = jwtTokenUtil.generateToken(userDetails);
 
             // Return the token
-            return ResponseEntity.ok(new AuthenticationResponse(customer.getId(),token));
+            return ResponseEntity.ok(new RegistrationResponse(customer.getId(), token,
+                    couponService.mine(merchantStore.getId(), customer.getId()).stream()
+                            .filter(coupon -> "SIGNUP".equals(coupon.getReason()))
+                            .map(ReadableCustomerCoupon::new).collect(java.util.stream.Collectors.toList())));
 
         
     }
@@ -242,5 +250,16 @@ public class AuthenticateCustomerApi {
         } catch(Exception e) {
             return ResponseEntity.badRequest().body("Exception when reseting password "+e.getMessage());
         }
+    }
+    public static class RegistrationResponse extends AuthenticationResponse {
+        private final java.util.List<ReadableCustomerCoupon> welcomeCoupons;
+
+        public RegistrationResponse(Long id, String token, java.util.List<ReadableCustomerCoupon> welcomeCoupons) {
+            super(id, token);
+            this.welcomeCoupons = welcomeCoupons;
+        }
+
+        public ReadableCustomerCoupon getWelcomeCoupon() { return welcomeCoupons.isEmpty() ? null : welcomeCoupons.get(0); }
+        public java.util.List<ReadableCustomerCoupon> getWelcomeCoupons() { return welcomeCoupons; }
     }
 }

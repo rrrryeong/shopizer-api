@@ -15,6 +15,11 @@ public class OrderTotalSummary implements Serializable {
 	 * 
 	 */
 	private static final long serialVersionUID = 1L;
+    private OrderSummary couponContext;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public OrderSummary getCouponContext() { return couponContext; }
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public void setCouponContext(OrderSummary value) { couponContext = value; }
 	private BigDecimal subTotal;//one time price for items
 	private BigDecimal total;//final price
 	private BigDecimal taxTotal;//total of taxes

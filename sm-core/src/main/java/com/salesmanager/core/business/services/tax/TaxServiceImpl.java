@@ -179,6 +179,7 @@ public class TaxServiceImpl
 				TaxClass taxClass = item.getProduct().getTaxClass();
 				int quantity = item.getQuantity();
 				itemPrice = itemPrice.multiply(new BigDecimal(quantity));
+                itemPrice = itemPrice.subtract(orderSummary.getCouponAllocations().getOrDefault(item, BigDecimal.ZERO));
 				if(taxClass==null) {
 					taxClass = taxClassService.getByCode(DEFAULT_TAX_CLASS);
 				}

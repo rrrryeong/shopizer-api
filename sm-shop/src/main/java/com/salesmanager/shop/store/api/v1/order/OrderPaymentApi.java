@@ -1,5 +1,7 @@
 package com.salesmanager.shop.store.api.v1.order;
 
+import com.salesmanager.core.model.coupon.CouponException;
+import com.salesmanager.core.business.services.coupon.CouponService;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -129,7 +131,7 @@ public class OrderPaymentApi {
 			Principal principal = request.getUserPrincipal();
 			String userName = principal.getName();
 
-			Customer customer = customerService.getByNick(userName);
+			Customer customer = customerService.getByNick(userName, merchantStore.getId());
 
 			if (customer == null) {
 				response.sendError(401, "Error while initializing the payment customer not authorized");
@@ -338,9 +340,28 @@ public class OrderPaymentApi {
 	@ApiImplicitParams({ @ApiImplicitParam(name = "store", dataType = "String", defaultValue = "DEFAULT"),
 			@ApiImplicitParam(name = "lang", dataType = "String", defaultValue = "en") })
 	public ReadableTransaction refundPayment(@PathVariable Long id, @ApiIgnore MerchantStore merchantStore,
-			@ApiIgnore Language language) {
-		return null;
-	}
+            @ApiIgnore Language language, @RequestBody(required = false) RefundRequest input) throws Exception {
+        String user = authorizationUtils.authenticatedUser();
+        authorizationUtils.authorizeUser(user, Stream.of(Constants.GROUP_SUPERADMIN, Constants.GROUP_ADMIN,
+                Constants.GROUP_ADMIN_ORDER, Constants.GROUP_ADMIN_RETAIL).collect(Collectors.toList()), merchantStore);
+        com.salesmanager.core.model.order.Order order = orderService.getOrder(id, merchantStore);
+        if (order == null) throw new ResourceNotFoundException("Order not found " + id);
+        java.math.BigDecimal amount = input == null || input.amount == null ? order.getTotal() : input.amount;
+        if (amount.signum() <= 0 || amount.compareTo(order.getTotal()) > 0
+                || amount.stripTrailingZeros().scale() > CouponService.scale(merchantStore))
+            throw new CouponException("INVALID_REFUND_AMOUNT");
+        Customer customer = customerService.getById(order.getCustomerId());
+        if (customer == null) {
+            // Historical orders remain refundable after an account has been deleted.
+            customer = new Customer(); customer.setAnonymous(true); customer.setMerchantStore(merchantStore);
+        }
+        Transaction result = paymentService.processRefund(order, customer, merchantStore, amount);
+        ReadableTransactionPopulator populator = new ReadableTransactionPopulator();
+        populator.setOrderService(orderService); populator.setPricingService(pricingService);
+        return populator.populate(result, new ReadableTransaction(), merchantStore, language);
+    }
+
+    public static class RefundRequest { public java.math.BigDecimal amount; }
 
 	/**
 	 * Capture payment

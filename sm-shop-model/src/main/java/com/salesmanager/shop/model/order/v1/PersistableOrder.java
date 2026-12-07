@@ -16,6 +16,10 @@ public class PersistableOrder extends Order {
 	 */
 	private static final long serialVersionUID = 1L;
 	
+    private String paymentAttemptId;
+    public String getPaymentAttemptId() { return paymentAttemptId; }
+    public void setPaymentAttemptId(String id) { paymentAttemptId = id; }
+
 	private PersistablePayment payment;
 	private Long shippingQuote;
 	@JsonIgnore

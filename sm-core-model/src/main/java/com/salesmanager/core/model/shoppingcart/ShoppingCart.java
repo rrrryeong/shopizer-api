@@ -88,6 +88,11 @@ public class ShoppingCart extends SalesManagerEntity<Long, ShoppingCart> impleme
 	@Column(name = "PROMO_ADDED")
 	private Date promoAdded;
 
+    @Column(name = "CUSTOMER_COUPON_ID", length = 36)
+    private String customerCouponId;
+    public String getCustomerCouponId() { return customerCouponId; }
+    public void setCustomerCouponId(String id) { customerCouponId = id; }
+
 	@Transient
 	private boolean obsolete = false;//when all items are obsolete
     
@@ -168,6 +173,8 @@ public class ShoppingCart extends SalesManagerEntity<Long, ShoppingCart> impleme
 	}
 
 	public void setPromoCode(String promoCode) {
+        if (customerCouponId != null && promoCode != null && !promoCode.trim().isEmpty())
+            throw new com.salesmanager.core.model.coupon.CouponException("COUPON_PROMO_CONFLICT");
 		this.promoCode = promoCode;
 	}
 

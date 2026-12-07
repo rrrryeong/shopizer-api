@@ -22,6 +22,9 @@ public class ShopOrder extends PersistableOrder implements Serializable {
 	 * 
 	 */
 	private static final long serialVersionUID = 1L;
+    private String paymentAttemptId;
+    public String getPaymentAttemptId() { return paymentAttemptId; }
+    public void setPaymentAttemptId(String id) { paymentAttemptId = id; }
 	private List<ShoppingCartItem> shoppingCartItems;//overrides parent API list of shoppingcartitem
 	private String cartCode = null;
 

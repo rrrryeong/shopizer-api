@@ -1099,8 +1099,8 @@ public class ShoppingCartFacadeImpl implements ShoppingCartFacade {
 
 	@Override
 	public ShoppingCart getShoppingCartModel(Long id, MerchantStore store) throws Exception {
-		return shoppingCartService.getById(id);
-	}
+        return shoppingCartService.getById(id, store);
+    }
 
 	@Override
 	// KEEP

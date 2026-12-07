@@ -120,6 +120,7 @@ public class CustomerPopulator extends
 				Country billingCountry = null;
 				if(!StringUtils.isBlank(sourceBilling.getCountry())) {
 					billingCountry = countries.get(sourceBilling.getCountry());
+					if (billingCountry == null) billingCountry = countryService.getByCode(sourceBilling.getCountry());
 					if(billingCountry==null) {
 						throw new ConversionException("Unsuported country code " + sourceBilling.getCountry());
 					}
@@ -143,6 +144,7 @@ public class CustomerPopulator extends
 			    Country billingCountry = null;
 			    if(StringUtils.isNotBlank( source.getBilling().getCountry() )) {
                     billingCountry = countries.get(source.getBilling().getCountry());
+                    if (billingCountry == null) billingCountry = countryService.getByCode(source.getBilling().getCountry());
                     if(billingCountry==null) {
                         throw new ConversionException("Unsuported country code " + sourceBilling.getCountry());
                     }
@@ -167,6 +169,7 @@ public class CustomerPopulator extends
 				
 				if(!StringUtils.isBlank(sourceShipping.getCountry())) {
 					deliveryCountry = countries.get(sourceShipping.getCountry());
+					if (deliveryCountry == null) deliveryCountry = countryService.getByCode(sourceShipping.getCountry());
 					if(deliveryCountry==null) {
 						throw new ConversionException("Unsuported country code " + sourceShipping.getCountry());
 					}
@@ -199,6 +202,7 @@ public class CustomerPopulator extends
 			    Country deliveryCountry = null;
                 if(StringUtils.isNotBlank( source.getDelivery().getCountry() )) {
                     deliveryCountry = countries.get(source.getDelivery().getCountry());
+                    if (deliveryCountry == null) deliveryCountry = countryService.getByCode(source.getDelivery().getCountry());
                     if(deliveryCountry==null) {
                         throw new ConversionException("Unsuported country code " + sourceShipping.getCountry());
                     }

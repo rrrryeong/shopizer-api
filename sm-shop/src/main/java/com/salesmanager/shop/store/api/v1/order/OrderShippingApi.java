@@ -66,6 +66,7 @@ public class OrderShippingApi {
   @Inject private PricingService pricingService;
   
   @Inject private CountryService countryService;
+  @Inject private com.salesmanager.core.business.services.payments.LocalCheckoutSupport localCheckoutSupport;
 
   /**
    * Get shipping quote for a given shopping cart
@@ -230,6 +231,15 @@ public class OrderShippingApi {
       temp.setDelivery(addr);
       
       ShippingQuote quote = orderFacade.getShippingQuote(temp, cart, merchantStore, language);
+
+      if (quote == null && localCheckoutSupport.isAssumedPaidEnabled()) {
+        ReadableShippingSummary localShipping = new ReadableShippingSummary();
+        localShipping.setFreeShipping(true);
+        localShipping.setShipping(java.math.BigDecimal.ZERO);
+        localShipping.setHandling(java.math.BigDecimal.ZERO);
+        localShipping.setShippingText("0원");
+        return localShipping;
+      }
 
       ShippingSummary summary = orderFacade.getShippingSummary(quote, merchantStore, language);
 
