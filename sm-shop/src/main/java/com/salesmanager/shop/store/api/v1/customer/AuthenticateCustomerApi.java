@@ -111,8 +111,8 @@ public class AuthenticateCustomerApi {
             customer.setUserName(customer.getEmailAddress());
             
 			if(customerFacade.checkIfUserExists(customer.getUserName(),  merchantStore)) {
-				//409 Conflict
-				throw new GenericRuntimeException("409", "Customer with email [" + customer.getEmailAddress() + "] is already registered");
+                return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                        java.util.Collections.singletonMap("message", "Customer email is already registered"));
 			}
             
             Validate.notNull(customer.getUserName(),"Username cannot be null");
