@@ -47,6 +47,7 @@ import com.salesmanager.core.model.customer.Customer;
 import com.salesmanager.core.model.merchant.MerchantStore;
 import com.salesmanager.core.model.reference.language.Language;
 import com.salesmanager.core.model.shoppingcart.ShoppingCart;
+import com.salesmanager.core.model.shoppingcart.ShoppingCartAttributeItem;
 import com.salesmanager.shop.constants.Constants;
 import com.salesmanager.shop.mapper.cart.ReadableShoppingCartMapper;
 import com.salesmanager.shop.model.shoppingcart.CartModificationException;
@@ -57,6 +58,7 @@ import com.salesmanager.shop.model.shoppingcart.ShoppingCartData;
 import com.salesmanager.shop.model.shoppingcart.ShoppingCartItem;
 import com.salesmanager.shop.populator.shoppingCart.ShoppingCartDataPopulator;
 import com.salesmanager.shop.store.api.exception.ResourceNotFoundException;
+import com.salesmanager.shop.store.api.exception.RestApiException;
 import com.salesmanager.shop.store.api.exception.ServiceRuntimeException;
 import com.salesmanager.shop.utils.DateUtil;
 import com.salesmanager.shop.utils.ImageFilePath;
@@ -320,26 +322,45 @@ public class ShoppingCartFacadeImpl implements ShoppingCartFacade {
 			item.setVariant(instance.getId());
 		}
 
-		// set attributes
-		List<com.salesmanager.shop.model.catalog.product.attribute.ProductAttribute> attributes = shoppingCartItem
-				.getAttributes();
-		if (!CollectionUtils.isEmpty(attributes)) {
-			for (com.salesmanager.shop.model.catalog.product.attribute.ProductAttribute attribute : attributes) {
-
-				ProductAttribute productAttribute = productAttributeService.getById(attribute.getId());
-
-				if (productAttribute != null
-						&& productAttribute.getProduct().getId().longValue() == product.getId().longValue()) {
-
-					com.salesmanager.core.model.shoppingcart.ShoppingCartAttributeItem attributeItem = new com.salesmanager.core.model.shoppingcart.ShoppingCartAttributeItem(
-							item, productAttribute);
-
-					item.addAttributes(attributeItem);
-				}
-			}
-		}
+		setSelectedAttributes(item, shoppingCartItem);
 
 		return item;
+	}
+
+	private void setSelectedAttributes(com.salesmanager.core.model.shoppingcart.ShoppingCartItem item,
+			PersistableShoppingCartItem request) {
+		if (CollectionUtils.isEmpty(request.getAttributes())) {
+			return;
+		}
+
+		for (com.salesmanager.shop.model.catalog.product.attribute.ProductAttribute selection : request.getAttributes()) {
+			ProductAttribute attribute = item.getProduct().getAttributes().stream()
+					.filter(a -> selection != null && a.getId().equals(selection.getId()))
+					.findFirst().orElseThrow(() -> new RestApiException("이 상품에서 선택할 수 없는 옵션이에요."));
+			item.addAttributes(new ShoppingCartAttributeItem(item, attribute));
+		}
+	}
+
+	private void validateRequiredOptions(com.salesmanager.core.model.shoppingcart.ShoppingCartItem item) {
+		Set<Long> requiredOptions = item.getProduct().getAttributes().stream()
+				.filter(attribute -> attribute.getAttributeRequired() && !attribute.getAttributeDisplayOnly())
+				.map(attribute -> attribute.getProductOption().getId())
+				.collect(Collectors.toSet());
+		if (requiredOptions.isEmpty()) {
+			return;
+		}
+		Set<Long> selectedOptions = new HashSet<>();
+		for (ShoppingCartAttributeItem selection : item.getAttributes()) {
+			ProductAttribute attribute = selection.getProductAttribute();
+			Long optionId = attribute.getProductOption().getId();
+			if (!attribute.getAttributeDisplayOnly() && !selectedOptions.add(optionId)
+					&& requiredOptions.contains(optionId)) {
+				throw new RestApiException("필수 옵션마다 하나의 값만 선택해 주세요.");
+			}
+		}
+		if (!selectedOptions.containsAll(requiredOptions)) {
+			throw new RestApiException("상품의 필수 옵션을 모두 선택해 주세요.");
+		}
 	}
 
 	// used for api
@@ -770,12 +791,10 @@ public class ShoppingCartFacadeImpl implements ShoppingCartFacade {
 
 		try {
 			return readableShoppingCart(cartModel, item, store, language);
+		} catch (ResourceNotFoundException | RestApiException e) {
+			throw e;
 		} catch (Exception e) {
-			if (e instanceof ResourceNotFoundException) {
-				throw (ResourceNotFoundException) e;
-			} else {
-				throw new ServiceRuntimeException(e.getMessage(),e);
-			}
+			throw new ServiceRuntimeException(e.getMessage(), e);
 		}
 	}
 
@@ -831,6 +850,7 @@ public class ShoppingCartFacadeImpl implements ShoppingCartFacade {
 			MerchantStore store, Language language) throws Exception {
 
 		com.salesmanager.core.model.shoppingcart.ShoppingCartItem itemModel = createCartItem(cartModel, item, store);
+		validateRequiredOptions(itemModel);
 
 		// need to check if the item is already in the cart
 		boolean duplicateFound = false;
@@ -877,56 +897,40 @@ public class ShoppingCartFacadeImpl implements ShoppingCartFacade {
 	private ReadableShoppingCart modifyCart(ShoppingCart cartModel, PersistableShoppingCartItem item,
 			MerchantStore store, Language language) throws Exception {
 
-		com.salesmanager.core.model.shoppingcart.ShoppingCartItem itemModel = createCartItem(cartModel, item, store);
-
-		boolean itemModified = false;
-		// check if existing product
 		Set<com.salesmanager.core.model.shoppingcart.ShoppingCartItem> items = cartModel.getLineItems();
-		if (!CollectionUtils.isEmpty(items)) {
-			Set<com.salesmanager.core.model.shoppingcart.ShoppingCartItem> newItems = new HashSet<com.salesmanager.core.model.shoppingcart.ShoppingCartItem>();
-			Set<com.salesmanager.core.model.shoppingcart.ShoppingCartItem> removeItems = new HashSet<com.salesmanager.core.model.shoppingcart.ShoppingCartItem>();
-			for (com.salesmanager.core.model.shoppingcart.ShoppingCartItem anItem : items) {// take care of existing
-																							// product
-				if (itemModel.getProduct().getId().longValue() == anItem.getProduct().getId()) {
-					if (item.getQuantity() == 0) {
-						// left aside item to be removed
-						// don't add it to new list of item
-						removeItems.add(anItem);
-					} else {
-						// new quantity
-						anItem.setQuantity(item.getQuantity());
-						newItems.add(anItem);
-					}
-					itemModified = true;
-				} else {
-					newItems.add(anItem);
-				}
+		List<com.salesmanager.core.model.shoppingcart.ShoppingCartItem> matches;
+		if (item.getCartItemId() != null) {
+			matches = items.stream()
+					.filter(line -> item.getCartItemId().equals(line.getId()) && line.getSku().equals(item.getProduct()))
+					.collect(Collectors.toList());
+			if (matches.isEmpty()) {
+				throw new ResourceNotFoundException("장바구니에서 상품을 찾을 수 없어요.");
 			}
-
-			if (!removeItems.isEmpty()) {
-				for (com.salesmanager.core.model.shoppingcart.ShoppingCartItem emptyItem : removeItems) {
-					shoppingCartService.deleteShoppingCartItem(emptyItem.getId());
-				}
-
-			}
-
-			if (!itemModified) {
-				newItems.add(itemModel);
-			}
-
-			if (newItems.isEmpty()) {
-				newItems = null;
-			}
-
-			cartModel.setLineItems(newItems);
 		} else {
-			// new item
-			if (item.getQuantity() > 0) {
-				cartModel.getLineItems().add(itemModel);
+			com.salesmanager.core.model.shoppingcart.ShoppingCartItem requested = createCartItem(cartModel, item, store);
+			if (item.getAttributes() != null && item.getQuantity() > 0) {
+				validateRequiredOptions(requested);
+			}
+			matches = items.stream()
+					.filter(line -> item.getAttributes() == null
+							? requested.getProduct().getId().equals(line.getProduct().getId())
+							: requested.hasSameSelection(line))
+					.collect(Collectors.toList());
+			if (matches.isEmpty() && item.getQuantity() > 0) {
+				if (item.getAttributes() == null) {
+					validateRequiredOptions(requested);
+				}
+				items.add(requested);
 			}
 		}
-
-		// if cart items are null just return cart with no items
+		for (com.salesmanager.core.model.shoppingcart.ShoppingCartItem line : matches) {
+			if (item.getQuantity() == 0) {
+				shoppingCartService.deleteShoppingCartItem(line.getId());
+				items.remove(line);
+			} else {
+				line.setQuantity(item.getQuantity());
+			}
+		}
 
 		// promo code added to the cart but no promo cart exists
 		if (!StringUtils.isBlank(item.getPromoCode()) && StringUtils.isBlank(cartModel.getPromoCode())) {

@@ -144,6 +144,18 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
     	Validate.notNull(store, "MerchantStore cannot be null");
     	Validate.notNull(summary, "Order total Summary cannot be null");
 
+        Map<String, Integer> quantitiesBySku = new HashMap<>();
+        for (ShoppingCartItem item : items) {
+            quantitiesBySku.merge(item.getSku(), item.getQuantity(), Integer::sum);
+        }
+        for (ShoppingCartItem item : items) {
+            Integer orderedQuantity = quantitiesBySku.remove(item.getSku());
+            if (orderedQuantity != null && item.getProduct().getAvailabilities().stream().anyMatch(availability ->
+                    availability.getProductQuantity() == null || availability.getProductQuantity() < orderedQuantity)) {
+                throw new ServiceException(ServiceException.EXCEPTION_INVENTORY_MISMATCH);
+            }
+        }
+
     	UserContext context = UserContext.getCurrentInstance();
     	if(context != null) {
     		String ipAddress = context.getIpAddress();

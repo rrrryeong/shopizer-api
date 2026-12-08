@@ -17,6 +17,7 @@ public class PersistableShoppingCartItem implements Serializable {
 	 */
 	private static final long serialVersionUID = 1L;
 	private String product;// or product sku (instance or product)
+	private Long cartItemId;
 	private int quantity;
 	private String promoCode;
 	private List<ProductAttribute> attributes;
@@ -33,6 +34,13 @@ public class PersistableShoppingCartItem implements Serializable {
 	}
 	public void setQuantity(int quantity) {
 		this.quantity = quantity;
+	}
+
+	public Long getCartItemId() {
+		return cartItemId;
+	}
+	public void setCartItemId(Long cartItemId) {
+		this.cartItemId = cartItemId;
 	}
 
 	public List<ProductAttribute> getAttributes() {

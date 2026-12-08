@@ -132,6 +132,7 @@ public class ReadableShoppingCartMapper implements Mapper<ShoppingCart, Readable
 				for (com.salesmanager.core.model.shoppingcart.ShoppingCartItem item : items) {
 					ReadableShoppingCartItem shoppingCartItem = new ReadableShoppingCartItem();
 					readableMinimalProductMapper.merge(item.getProduct(), shoppingCartItem, store, language);
+				shoppingCartItem.setCartItemId(item.getId());
 					
 					//variation
 					if(item.getVariant() != null) {
@@ -189,6 +190,7 @@ public class ReadableShoppingCartMapper implements Mapper<ShoppingCart, Readable
 							ReadableShoppingCartAttribute cartAttribute = new ReadableShoppingCartAttribute();
 
 							cartAttribute.setId(attribute.getId());
+							cartAttribute.setProductAttributeId(attribute.getProductAttributeId());
 
 							ProductOption option = productAttribute.getProductOption();
 							ProductOptionValue optionValue = productAttribute.getProductOptionValue();

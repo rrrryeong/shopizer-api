@@ -6,7 +6,6 @@ import com.salesmanager.core.business.repositories.shoppingcart.ShoppingCartItem
 import com.salesmanager.core.business.repositories.shoppingcart.ShoppingCartRepository;
 import com.salesmanager.core.business.services.catalog.pricing.PricingService;
 import com.salesmanager.core.business.services.catalog.product.ProductService;
-import com.salesmanager.core.business.services.catalog.product.attribute.ProductAttributeService;
 import com.salesmanager.core.business.services.common.generic.SalesManagerEntityServiceImpl;
 import com.salesmanager.core.model.catalog.product.Product;
 import com.salesmanager.core.model.catalog.product.attribute.ProductAttribute;
@@ -50,9 +49,6 @@ public class ShoppingCartServiceImpl extends SalesManagerEntityServiceImpl<Long,
 
 	@Inject
 	private PricingService pricingService;
-
-	@Inject
-	private ProductAttributeService productAttributeService;
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShoppingCartServiceImpl.class);
 
@@ -401,34 +397,16 @@ public class ShoppingCartServiceImpl extends SalesManagerEntityServiceImpl<Long,
 
 		LOGGER.info("Starting merging shopping carts");
 		if (CollectionUtils.isNotEmpty(sessionCart.getLineItems())) {
-			Set<ShoppingCartItem> shoppingCartItemsSet = getShoppingCartItems(sessionCart, store, userShoppingModel);
-			boolean duplicateFound = false;
-			if (CollectionUtils.isNotEmpty(shoppingCartItemsSet)) {
-				for (ShoppingCartItem sessionShoppingCartItem : shoppingCartItemsSet) {
-					if (CollectionUtils.isNotEmpty(userShoppingModel.getLineItems())) {
-						for (ShoppingCartItem cartItem : userShoppingModel.getLineItems()) {
-							if (cartItem.getProduct().getId().longValue() == sessionShoppingCartItem.getProduct()
-									.getId().longValue()) {
-								if (CollectionUtils.isNotEmpty(cartItem.getAttributes())) {
-									if (!duplicateFound) {
-										LOGGER.info("Dupliate item found..updating exisitng product quantity");
-										cartItem.setQuantity(
-												cartItem.getQuantity() + sessionShoppingCartItem.getQuantity());
-										duplicateFound = true;
-										break;
-									}
-								}
-							}
-						}
-					}
-					if (!duplicateFound) {
-						LOGGER.info("New item found..adding item to Shopping cart");
-						userShoppingModel.getLineItems().add(sessionShoppingCartItem);
-					}
+			Set<ShoppingCartItem> customerItems = userShoppingModel.getLineItems();
+			for (ShoppingCartItem incoming : getShoppingCartItems(sessionCart, store, userShoppingModel)) {
+				ShoppingCartItem existing = customerItems.stream().filter(incoming::hasSameSelection)
+						.findFirst().orElse(null);
+				if (existing == null) {
+					customerItems.add(incoming);
+				} else {
+					existing.setQuantity(existing.getQuantity() + incoming.getQuantity());
 				}
-
 			}
-
 		}
 		LOGGER.info("Shopping Cart merged successfully.....");
 		saveOrUpdate(userShoppingModel);
@@ -458,25 +436,14 @@ public class ShoppingCartServiceImpl extends SalesManagerEntityServiceImpl<Long,
 				ShoppingCartItem item = populateShoppingCartItem(product, store);
 				item.setQuantity(shoppingCartItem.getQuantity());
 				item.setShoppingCart(cartModel);
+				item.setVariant(shoppingCartItem.getVariant());
 
-				List<ShoppingCartAttributeItem> cartAttributes = new ArrayList<ShoppingCartAttributeItem>();
-				if (shoppingCartItem != null && !CollectionUtils.isEmpty(shoppingCartItem.getAttributes())) {
-					cartAttributes.addAll(shoppingCartItem.getAttributes());
-					if (CollectionUtils.isNotEmpty(cartAttributes)) {
-						for (ShoppingCartAttributeItem shoppingCartAttributeItem : cartAttributes) {
-							ProductAttribute productAttribute = productAttributeService
-									.getById(shoppingCartAttributeItem.getId());
-							if (productAttribute != null && productAttribute.getProduct().getId().longValue() == product
-									.getId().longValue()) {
-
-								ShoppingCartAttributeItem attributeItem = new ShoppingCartAttributeItem(item,
-										productAttribute);
-								if (shoppingCartAttributeItem.getId() > 0) {
-									attributeItem.setId(shoppingCartAttributeItem.getId());
-								}
-								item.addAttributes(attributeItem);
-
-							}
+				if (CollectionUtils.isNotEmpty(shoppingCartItem.getAttributes())) {
+					Set<Long> selected = shoppingCartItem.getAttributes().stream()
+							.map(ShoppingCartAttributeItem::getProductAttributeId).collect(Collectors.toSet());
+					for (ProductAttribute attribute : product.getAttributes()) {
+						if (selected.contains(attribute.getId())) {
+							item.addAttributes(new ShoppingCartAttributeItem(item, attribute));
 						}
 					}
 				}

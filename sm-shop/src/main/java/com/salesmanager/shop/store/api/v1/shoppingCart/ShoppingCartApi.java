@@ -36,6 +36,7 @@ import com.salesmanager.shop.model.shoppingcart.PersistableShoppingCartItem;
 import com.salesmanager.shop.model.shoppingcart.ReadableShoppingCart;
 import com.salesmanager.shop.store.api.exception.OperationNotAllowedException;
 import com.salesmanager.shop.store.api.exception.ResourceNotFoundException;
+import com.salesmanager.shop.store.api.exception.RestApiException;
 import com.salesmanager.shop.store.api.exception.ServiceRuntimeException;
 import com.salesmanager.shop.store.controller.customer.facade.v1.CustomerFacade;
 import com.salesmanager.shop.store.controller.shoppingCart.facade.ShoppingCartFacade;
@@ -104,14 +105,11 @@ public class ShoppingCartApi {
 
 			return new ResponseEntity<>(cart, HttpStatus.CREATED);
 
+		} catch (ResourceNotFoundException | RestApiException e) {
+			throw e;
 		} catch (Exception e) {
-			if(e instanceof ResourceNotFoundException) {
-				throw (ResourceNotFoundException)e;
-			} else {
-				throw new ServiceRuntimeException(e);
-			}
-
-		} 
+			throw new ServiceRuntimeException(e);
+		}
 	}
 	
 

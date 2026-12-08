@@ -4,7 +4,9 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import javax.persistence.CascadeType;
 import javax.persistence.Column;
@@ -143,6 +145,18 @@ public class ShoppingCartItem extends SalesManagerEntity<Long, ShoppingCartItem>
 
 	public Set<ShoppingCartAttributeItem> getAttributes() {
 		return attributes;
+	}
+
+	public boolean hasSameSelection(ShoppingCartItem other) {
+		return Objects.equals(sku, other.getSku())
+				&& Objects.equals(variant, other.getVariant())
+				&& selectedAttributeIds().equals(other.selectedAttributeIds());
+	}
+
+	private Set<Long> selectedAttributeIds() {
+		return attributes == null ? Collections.emptySet() : attributes.stream()
+				.map(ShoppingCartAttributeItem::getProductAttributeId)
+				.collect(Collectors.toSet());
 	}
 
 	public void setItemPrice(BigDecimal itemPrice) {
