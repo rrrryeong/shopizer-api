@@ -125,16 +125,19 @@ java -jar target/shopizer.jar
 The H2 database file is created in `sm-shop` on first start. No external database
 or credentials are required.
 
-When the backend starts with an H2 database, it seeds 10 home decor sample products
+When the backend starts with an H2 database, it seeds 11 home decor sample products
 in the `DEFAULT` store under the `인테리어 소품` category: a table lamp, vase, rug,
-cushion, mirror, wall shelf, curtains, framed print, candle, and storage basket.
-The default H2 store uses Korean (`ko`) and Korean won (`KRW`). Each product includes
-a Korean description, a sample product PNG, a base price in won, and 100 units of stock.
+cushion, mirror, wall shelf, curtains, framed print, candle, storage basket, and
+a two-piece storage basket set. The default H2 store uses Korean (`ko`) and Korean
+won (`KRW`). The basket set (`SAMPLE_011`) starts with zero stock and stays visible
+in the catalog so shoppers can see that it is sold out. The other samples start
+with 100 units of stock.
 Won prices are displayed with grouping and the `원` suffix, for example `59,000원`.
 Sample images are bundled in `sm-shop/src/main/resources/static/sample-products`
 and served through the existing product image routes.
-The loader checks SKUs `SAMPLE_001` through `SAMPLE_010` on every startup and only
-creates missing products, so existing products and their edits are preserved.
+The loader checks SKUs `SAMPLE_001` through `SAMPLE_011` on every startup and
+creates missing products. It adds the bundled basket set image to an existing
+`SAMPLE_011` product if it has no images.
 Reference data is initialized before the sample products are loaded.
 
 To disable sample products, pass `--db.init.sample-products=false` when starting

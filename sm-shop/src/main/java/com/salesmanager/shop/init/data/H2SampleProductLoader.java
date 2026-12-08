@@ -12,6 +12,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.DependsOn;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,6 +47,7 @@ public class H2SampleProductLoader implements ApplicationRunner {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(H2SampleProductLoader.class);
     private static final String CATEGORY_CODE = "sample_products";
+    private static final String SOLD_OUT_SKU = "SAMPLE_011";
     private static final String[][] SAMPLES = {
         {"SAMPLE_001", "리넨 테이블 조명", "linen-table-lamp", "59000", "은은한 빛과 리넨 갓으로 공간에 따뜻함을 더하는 테이블 조명입니다."},
         {"SAMPLE_002", "세라믹 화병", "ceramic-vase", "29000", "부드러운 곡선과 아이보리 색감이 돋보이는 세라믹 화병입니다."},
@@ -56,7 +58,8 @@ public class H2SampleProductLoader implements ApplicationRunner {
         {"SAMPLE_007", "리넨 커튼 세트", "linen-curtain-set", "69000", "자연광을 부드럽게 걸러 공간을 아늑하게 만드는 리넨 커튼 세트입니다."},
         {"SAMPLE_008", "보태니컬 액자", "framed-botanical-print", "39000", "식물 일러스트와 오크 프레임으로 벽을 꾸미는 인테리어 액자입니다."},
         {"SAMPLE_009", "소이 향초", "scented-soy-candle", "19000", "아이보리 용기에 담긴 소이 왁스 향초로 편안한 분위기를 연출합니다."},
-        {"SAMPLE_010", "라탄 수납 바구니", "rattan-storage-basket", "34000", "담요와 생활 소품을 정리하는 데 좋은 내추럴 라탄 바구니입니다."}
+        {"SAMPLE_010", "라탄 수납 바구니", "rattan-storage-basket", "34000", "담요와 생활 소품을 정리하는 데 좋은 내추럴 라탄 바구니입니다."},
+        {SOLD_OUT_SKU, "라탄 수납 바구니 2개 세트", "rattan-storage-basket-set", "59000", "라탄 바구니 두 개로 담요와 생활 소품을 정리할 수 있는 세트입니다."}
     };
 
     private final DataSource dataSource;
@@ -101,21 +104,33 @@ public class H2SampleProductLoader implements ApplicationRunner {
         Category category = null;
         int created = 0;
         for (String[] sample : SAMPLES) {
-            if (productService.exists(sample[0], store)) {
+            String sku = sample[0];
+            if (productService.exists(sku, store)) {
+                if (SOLD_OUT_SKU.equals(sku)) {
+                    addSampleImageIfMissing(productService.getBySku(sku, store));
+                }
                 continue;
             }
             if (category == null) {
                 category = getSampleCategory(store, language);
             }
             Product product = productService.saveProduct(createProduct(sample, store, language, type, category));
-            ProductImage image = new ProductImage();
-            image.setProduct(product);
-            image.setProductImage(sample[0] + ".png");
-            image.setDefaultImage(true);
-            productImageService.saveOrUpdate(image);
+            addSampleImageIfMissing(product);
             created++;
         }
         LOGGER.info("H2 sample products: created {}, skipped {} existing SKUs", created, SAMPLES.length - created);
+    }
+
+    private void addSampleImageIfMissing(Product product) throws ServiceException {
+        String imageName = product.getSku() + ".png";
+        if (!product.getImages().isEmpty() || !new ClassPathResource("static/sample-products/" + imageName).exists()) {
+            return;
+        }
+        ProductImage image = new ProductImage();
+        image.setProduct(product);
+        image.setProductImage(imageName);
+        image.setDefaultImage(true);
+        productImageService.saveOrUpdate(image);
     }
 
     private Language configureKoreanStore(MerchantStore store) throws ServiceException {
@@ -183,7 +198,7 @@ public class H2SampleProductLoader implements ApplicationRunner {
         availability.setSku(sample[0]);
         availability.setAvailable(true);
         availability.setProductDateAvailable(new Date());
-        availability.setProductQuantity(100);
+        availability.setProductQuantity(SOLD_OUT_SKU.equals(product.getSku()) ? 0 : 100);
         availability.setProductQuantityOrderMin(1);
         product.getAvailabilities().add(availability);
 

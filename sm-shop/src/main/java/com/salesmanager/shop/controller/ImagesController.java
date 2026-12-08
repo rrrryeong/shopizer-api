@@ -277,7 +277,7 @@ public class ImagesController {
 
 	private byte[] getSampleProductImage(String storeCode, String productCode, String imageName,
 			String extension) throws IOException {
-		if (!"DEFAULT".equals(storeCode) || !productCode.matches("SAMPLE_00[1-9]|SAMPLE_010")
+		if (!"DEFAULT".equals(storeCode) || !productCode.matches("SAMPLE_00[1-9]|SAMPLE_01[01]")
 				|| !productCode.equals(imageName) || !"png".equalsIgnoreCase(extension)) {
 			return null;
 		}
