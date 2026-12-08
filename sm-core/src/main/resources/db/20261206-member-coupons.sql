@@ -1,4 +1,4 @@
--- Apply once before deploying the member-coupon release. Compatible with MySQL 8 / PostgreSQL / H2.
+-- Apply once before deploying the member-coupon release. Compatible with MySQL 8 / H2.
 -- Uses assigned UUIDs; no changes to SM_SEQUENCER. Existing accounts receive no coupons.
 CREATE TABLE COUPON_POLICY (
     ID VARCHAR(36) PRIMARY KEY,

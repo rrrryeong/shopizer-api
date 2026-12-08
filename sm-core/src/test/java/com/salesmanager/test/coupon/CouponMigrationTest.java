@@ -18,7 +18,7 @@ class CouponMigrationTest {
             for (String command : sql.replaceAll("(?m)--.*$", "").split(";")) if (!command.trim().isEmpty()) s.execute(command);
             s.execute("INSERT INTO COUPON_POLICY (ID,STORE_ID,NAME,DISCOUNT_AMOUNT,MINIMUM_AMOUNT,VALID_DAYS,STARTS_AT,ENDS_AT,ACTIVE,ACTIVE_STORE_ID,CURRENCY,VERSION) VALUES ('one',1,'Welcome',5,10,7,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,TRUE,1,'USD',0)");
             s.execute("INSERT INTO CUSTOMER_COUPON (ID,STORE_ID,CUSTOMER_ID,POLICY_ID,ISSUE_REASON,NAME,DISCOUNT_AMOUNT,MINIMUM_AMOUNT,CURRENCY,ISSUED_AT,EXPIRES_AT,STATUS,VERSION) VALUES ('coupon',1,10,'one','SIGNUP','Welcome',5,10,'USD',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'AVAILABLE',0)");
-            try (java.io.InputStream input = getClass().getResourceAsStream("/db/20261207-signup-coupon-bundle-h2-postgresql.sql")) {
+            try (java.io.InputStream input = getClass().getResourceAsStream("/db/20261207-signup-coupon-bundle-h2.sql")) {
                 assertNotNull(input); sql = new String(input.readAllBytes(), StandardCharsets.UTF_8);
             }
             for (String command : sql.replaceAll("(?m)--.*$", "").split(";")) if (!command.trim().isEmpty()) s.execute(command);

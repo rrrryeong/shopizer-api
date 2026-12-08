@@ -55,7 +55,7 @@ public class H2SignupCouponLoader implements ApplicationRunner {
         policy.setDiscountAmount(new BigDecimal(discount));
         policy.setMinimumAmount(new BigDecimal(minimum));
         policy.setValidDays(30);
-        policy.setStartsAt(Instant.now());
+        policy.setStartsAt(Instant.parse("2020-01-01T00:00:00Z"));
         policy.setEndsAt(Instant.parse("2099-01-01T00:00:00Z"));
         CouponPolicy saved = coupons.savePolicy(store, null, policy);
         coupons.activate(store, saved.getId(), true);

@@ -104,24 +104,26 @@ Access the headless web application at: http://localhost:8080/swagger-ui.html
 
 The instructions above will let you run the application with default settings and configurations.
 
-### Run with Supabase PostgreSQL
+The default profile uses a local H2 database.
 
-Create a Supabase project and copy the **Session pooler** host and user from its
-Connect dialog (port 5432). Keep the database password out of Git. PostgreSQL
-initialization creates Korean (`ko`), South Korea (`KR`), Korean won (`KRW`),
-and the required default store data. It does not import the local H2 database.
+On macOS with Homebrew `openjdk@17`, first expose the installed JDK to the shell:
 
 ```sh
-cp sm-shop/.env.example sm-shop/.env.local
-# Edit sm-shop/.env.local with the Session pooler host, user, and DB password.
-./mvnw -pl sm-shop -am -DskipTests package
-./sm-shop/run-postgres.sh
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+export PATH="$JAVA_HOME/bin:$PATH"
+java -version
 ```
 
-The runner loads `.env.local` and activates the `postgres` profile. Verify the
-connection at `http://localhost:8080/actuator/health/db`; its `database` field
-should be `PostgreSQL`. Running `spring-boot:run` without the profile uses the
-project's default H2 configuration.
+From the repository root, build and start the backend with:
+
+```sh
+./mvnw -pl sm-shop -am -DskipTests package
+cd sm-shop
+java -jar target/shopizer.jar
+```
+
+The H2 database file is created in `sm-shop` on first start. No external database
+or credentials are required.
 
 When the backend starts with an H2 database, it seeds 10 home decor sample products
 in the `DEFAULT` store under the `인테리어 소품` category: a table lamp, vase, rug,

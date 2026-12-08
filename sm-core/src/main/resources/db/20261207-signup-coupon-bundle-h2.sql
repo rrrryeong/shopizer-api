@@ -1,4 +1,4 @@
--- Apply once after 20261206-member-coupons.sql on H2 or PostgreSQL.
+-- Apply once after 20261206-member-coupons.sql on H2.
 -- Existing coupons and policy snapshots are preserved.
 ALTER TABLE COUPON_POLICY DROP CONSTRAINT UK_SIGNUP_ACTIVE_STORE;
 ALTER TABLE CUSTOMER_COUPON DROP CONSTRAINT UK_COUPON_SIGNUP;
