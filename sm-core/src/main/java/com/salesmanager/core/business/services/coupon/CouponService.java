@@ -76,15 +76,36 @@ public class CouponService {
         Instant now = Instant.now();
         for (CouponPolicy p : policies.findByStoreIdAndActiveTrue(store.getId())) {
             if (now.isBefore(p.getStartsAt()) || !now.isBefore(p.getEndsAt())) continue;
-            if (coupons.existsByStoreIdAndCustomerIdAndPolicyIdAndReason(store.getId(), customer.getId(), p.getId(), "SIGNUP")) continue;
-            CustomerCoupon c = new CustomerCoupon();
-            c.setStoreId(store.getId()); c.setCustomerId(customer.getId()); c.setPolicyId(p.getId());
-            c.setName(p.getName()); c.setDiscountAmount(p.getDiscountAmount());
-            c.setMinimumAmount(p.getMinimumAmount()); c.setCurrency(p.getCurrency());
-            c.setIssuedAt(now); c.setExpiresAt(now.plus(p.getValidDays(), ChronoUnit.DAYS));
-            coupons.saveAndFlush(c); record(c, "ISSUED", null, null);
-            LOG.info("Signup coupon issued store={} customer={} coupon={}", store.getId(), customer.getId(), c.getId());
+            issue(customer, p, "SIGNUP", now, now.plus(p.getValidDays(), ChronoUnit.DAYS));
         }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void issueExpiredSample(Customer customer, CouponPolicy policy) {
+        if (customer.isAnonymous() || !policy.getStoreId().equals(customer.getMerchantStore().getId())
+                || Instant.now().isBefore(policy.getEndsAt())) return;
+        em.find(Customer.class, customer.getId(), LockModeType.PESSIMISTIC_WRITE);
+        issue(customer, policy, "EXPIRY_TEST", policy.getStartsAt(), policy.getEndsAt());
+    }
+
+    private void issue(Customer customer, CouponPolicy policy, String reason, Instant issuedAt, Instant expiresAt) {
+        if (coupons.existsByStoreIdAndCustomerIdAndPolicyIdAndReason(
+                policy.getStoreId(), customer.getId(), policy.getId(), reason)) return;
+        CustomerCoupon coupon = new CustomerCoupon();
+        coupon.setStoreId(policy.getStoreId());
+        coupon.setCustomerId(customer.getId());
+        coupon.setPolicyId(policy.getId());
+        coupon.setReason(reason);
+        coupon.setName(policy.getName());
+        coupon.setDiscountAmount(policy.getDiscountAmount());
+        coupon.setMinimumAmount(policy.getMinimumAmount());
+        coupon.setCurrency(policy.getCurrency());
+        coupon.setIssuedAt(issuedAt);
+        coupon.setExpiresAt(expiresAt);
+        coupons.saveAndFlush(coupon);
+        record(coupon, "ISSUED", null, null);
+        LOG.info("Coupon issued store={} customer={} coupon={} reason={}",
+                policy.getStoreId(), customer.getId(), coupon.getId(), reason);
     }
 
     public List<CustomerCoupon> mine(Integer store, Long customer) {
@@ -103,8 +124,7 @@ public class CouponService {
     public BigDecimal discount(String id, MerchantStore store, Long customer, BigDecimal subtotal, String promo) {
         if (promo != null && !promo.trim().isEmpty()) throw error("COUPON_PROMO_CONFLICT");
         CustomerCoupon c = owned(id, store.getId(), customer);
-        if (!"AVAILABLE".equals(c.getStatus())) throw error("COUPON_NOT_AVAILABLE");
-        if (!Instant.now().isBefore(c.getExpiresAt())) throw error("COUPON_EXPIRED");
+        requireAvailable(c);
         if (!store.getCurrency().getCode().equals(c.getCurrency())) throw error("COUPON_CURRENCY_MISMATCH");
         if (subtotal.compareTo(c.getMinimumAmount()) < 0 || subtotal.signum() <= 0) throw error("COUPON_MINIMUM_NOT_MET");
         return c.getDiscountAmount().min(subtotal).setScale(scale(store), java.math.RoundingMode.HALF_UP);
@@ -113,11 +133,17 @@ public class CouponService {
         ShoppingCart locked = em.find(ShoppingCart.class, cart.getId(), LockModeType.PESSIMISTIC_WRITE);
         requireCart(locked, store.getId(), customer);
         if (couponId != null) {
-            owned(couponId, store.getId(), customer);
+            requireAvailable(owned(couponId, store.getId(), customer));
             if (locked.getPromoCode() != null && !locked.getPromoCode().trim().isEmpty()) throw error("COUPON_PROMO_CONFLICT");
         }
         locked.setCustomerCouponId(couponId);
         cart.setCustomerCouponId(couponId);
+    }
+
+    private void requireAvailable(CustomerCoupon coupon) {
+        String status = coupon.getEffectiveStatus();
+        if ("EXPIRED".equals(status)) throw error("COUPON_EXPIRED");
+        if (!"AVAILABLE".equals(status)) throw error("COUPON_NOT_AVAILABLE");
     }
     public void requireCart(ShoppingCart cart, Integer store, Long customer) {
         if (cart == null || !store.equals(cart.getMerchantStore().getId()) || customer == null

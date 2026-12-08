@@ -29,6 +29,7 @@ import com.salesmanager.core.model.order.OrderSummary;
 import com.salesmanager.core.model.reference.country.Country;
 import com.salesmanager.core.model.reference.currency.Currency;
 import com.salesmanager.core.model.reference.language.Language;
+import com.salesmanager.core.model.shoppingcart.ShoppingCart;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -117,6 +118,49 @@ class CouponIntegrationTest {
         service.savePolicy(store, p.getId(), p);
         tx.execute(s -> { service.issueSignup(customer, store); return null; });
         assertTrue(service.mine(store.getId(), customer.getId()).isEmpty());
+    }
+    @Test void expiredSampleIsIssuedOnceToMembersAndCannotReplaceASelectedCoupon() {
+        policy();
+        CustomerCoupon welcome = issue();
+        Instant cutoff = Instant.ofEpochSecond(Instant.now().getEpochSecond() - 60);
+        CouponPolicy input = new CouponPolicy();
+        input.setName("Expired sample");
+        input.setDiscountAmount(new BigDecimal("5.00"));
+        input.setMinimumAmount(BigDecimal.ZERO);
+        input.setValidDays(1);
+        input.setStartsAt(cutoff.minusSeconds(86_400));
+        input.setEndsAt(cutoff);
+        CouponPolicy sample = service.savePolicy(store, null, input);
+        Customer guest = newCustomer();
+        guest.setAnonymous(true);
+        ShoppingCart cart = tx.execute(status -> {
+            em.persist(guest);
+            em.flush();
+            service.issueExpiredSample(guest, sample);
+            service.issueExpiredSample(customer, sample);
+            service.issueExpiredSample(customer, sample);
+            ShoppingCart ownedCart = new ShoppingCart();
+            ownedCart.setMerchantStore(store);
+            ownedCart.setShoppingCartCode(UUID.randomUUID().toString());
+            ownedCart.setCustomerId(customer.getId());
+            ownedCart.setCustomerCouponId(welcome.getId());
+            em.persist(ownedCart);
+            return ownedCart;
+        });
+
+        assertTrue(service.mine(store.getId(), guest.getId()).isEmpty());
+        List<CustomerCoupon> memberCoupons = service.mine(store.getId(), customer.getId());
+        assertEquals(2, memberCoupons.size());
+        CustomerCoupon expired = memberCoupons.stream().filter(c -> "EXPIRY_TEST".equals(c.getReason()))
+                .findFirst().orElseThrow();
+        assertEquals(cutoff, expired.getExpiresAt());
+        assertEquals("EXPIRED", expired.getEffectiveStatus());
+        assertEquals("COUPON_EXPIRED", assertThrows(CouponException.class,
+                () -> service.select(cart, store, customer.getId(), expired.getId())).getCode());
+        assertEquals(welcome.getId(), tx.execute(status ->
+                em.find(ShoppingCart.class, cart.getId()).getCustomerCouponId()));
+        assertEquals("COUPON_EXPIRED", assertThrows(CouponException.class,
+                () -> service.discount(expired.getId(), store, customer.getId(), new BigDecimal("20"), null)).getCode());
     }
     @Test void issuesBothSignupCouponsOnceAndChecksTheThreshold() {
         policy();

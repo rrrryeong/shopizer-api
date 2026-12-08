@@ -6,6 +6,7 @@ package com.salesmanager.shop.store.controller.customer.facade;
 import org.springframework.transaction.annotation.Transactional;
 import com.salesmanager.core.model.coupon.CouponException;
 import com.salesmanager.core.business.services.coupon.CouponService;
+import com.salesmanager.shop.init.data.H2ExpiredCouponLoader;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -107,6 +108,8 @@ public class CustomerFacadeImpl implements CustomerFacade {
   @Inject
   private CouponService couponService;
 
+  @Autowired(required = false)
+  private H2ExpiredCouponLoader expiredCouponLoader;
 
   private static final Logger LOG = LoggerFactory.getLogger(CustomerFacadeImpl.class);
   public final static int USERNAME_LENGTH = 6;
@@ -372,6 +375,9 @@ public class CustomerFacadeImpl implements CustomerFacade {
     customerService.saveOrUpdate(customerModel);
     try {
       couponService.issueSignup(customerModel, merchantStore);
+      if (expiredCouponLoader != null) {
+        expiredCouponLoader.issueToNewMember(customerModel, merchantStore);
+      }
     } catch (RuntimeException e) {
       LOG.error("Signup coupon issuance failed store={} customer={}", merchantStore.getId(), customerModel.getId(), e);
       throw e;

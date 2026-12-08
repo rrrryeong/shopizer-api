@@ -144,13 +144,13 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
     	Validate.notNull(store, "MerchantStore cannot be null");
     	Validate.notNull(summary, "Order total Summary cannot be null");
 
-        Map<String, Integer> quantitiesBySku = new HashMap<>();
-        for (ShoppingCartItem item : items) {
-            quantitiesBySku.merge(item.getSku(), item.getQuantity(), Integer::sum);
-        }
-        for (ShoppingCartItem item : items) {
-            Integer orderedQuantity = quantitiesBySku.remove(item.getSku());
-            if (orderedQuantity != null && item.getProduct().getAvailabilities().stream().anyMatch(availability ->
+        Map<String, List<ShoppingCartItem>> linesBySku = items.stream()
+                .collect(Collectors.groupingBy(ShoppingCartItem::getSku));
+        for (Map.Entry<String, List<ShoppingCartItem>> entry : linesBySku.entrySet()) {
+            if (entry.getValue().size() < 2) continue;
+            long orderedQuantity = entry.getValue().stream().mapToLong(ShoppingCartItem::getQuantity).sum();
+            Product product = productService.getBySku(entry.getKey(), store, store.getDefaultLanguage());
+            if (product == null || product.getAvailabilities().stream().anyMatch(availability ->
                     availability.getProductQuantity() == null || availability.getProductQuantity() < orderedQuantity)) {
                 throw new ServiceException(ServiceException.EXCEPTION_INVENTORY_MISMATCH);
             }
