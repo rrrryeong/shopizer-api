@@ -1,5 +1,7 @@
 package com.salesmanager.core.business.services.shipping;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -88,6 +90,13 @@ public interface ShippingService {
 	 */
 	void saveShippingConfiguration(ShippingConfiguration shippingConfiguration,
 			MerchantStore store) throws ServiceException;
+
+	void initializeFlatRate(MerchantStore store, BigDecimal fee, BigDecimal freeShippingMinimum)
+			throws ServiceException;
+
+	/** Returns null when the store has no active flat-rate policy. */
+	ShippingSummary getFlatRateSummary(MerchantStore store, Collection<ShoppingCartItem> items)
+			throws ServiceException;
 
 	void removeShippingQuoteModuleConfiguration(String moduleCode,
 			MerchantStore store) throws ServiceException;

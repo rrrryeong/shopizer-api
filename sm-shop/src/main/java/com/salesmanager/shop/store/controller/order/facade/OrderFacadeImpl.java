@@ -1271,9 +1271,6 @@ public class OrderFacadeImpl implements OrderFacade {
 			// get shipping quote if asked for
 			if (order.getShippingQuote() != null && order.getShippingQuote().longValue() > 0) {
 				shippingSummary = shippingQuoteService.getShippingSummary(order.getShippingQuote(), store);
-				if (shippingSummary != null) {
-					modelOrder.setShippingModuleCode(shippingSummary.getShippingModule());
-				}
 			}
 
 			// requires Order Totals, this needs recalculation and then compare
@@ -1294,6 +1291,9 @@ public class OrderFacadeImpl implements OrderFacade {
             orderSummary.setPromoCode(cart.getPromoCode());
 
 			orderTotalSummary = orderService.caculateOrderTotal(orderSummary, customer, store, language);
+			if (orderSummary.getShippingSummary() != null) {
+				modelOrder.setShippingModuleCode(orderSummary.getShippingSummary().getShippingModule());
+			}
 
 			if (order.getPayment().getAmount() == null) {
 				throw new ConversionException("Requires Payment.amount");

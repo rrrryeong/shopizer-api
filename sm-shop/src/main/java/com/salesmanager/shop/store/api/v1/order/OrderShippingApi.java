@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import com.salesmanager.core.business.services.catalog.pricing.PricingService;
 import com.salesmanager.core.business.services.customer.CustomerService;
 import com.salesmanager.core.business.services.reference.country.CountryService;
+import com.salesmanager.core.business.services.shipping.ShippingService;
 import com.salesmanager.core.model.common.Delivery;
 import com.salesmanager.core.model.customer.Customer;
 import com.salesmanager.core.model.merchant.MerchantStore;
@@ -64,6 +65,8 @@ public class OrderShippingApi {
   @Inject private LabelUtils messages;
 
   @Inject private PricingService pricingService;
+
+  @Inject private ShippingService shippingService;
   
   @Inject private CountryService countryService;
   @Inject private com.salesmanager.core.business.services.payments.LocalCheckoutSupport localCheckoutSupport;
@@ -102,21 +105,28 @@ public class OrderShippingApi {
 
       if (customer == null) {
         response.sendError(503, "Error while getting user details to calculate shipping quote");
+        return null;
       }
 
       ShoppingCart cart = shoppingCartFacade.getShoppingCartModel(code, merchantStore);
 
       if (cart == null) {
         response.sendError(404, "Cart code " + code + " does not exist");
+        return null;
       }
 
       if (cart.getCustomerId() == null) {
         response.sendError(404, "Cart code " + code + " does not exist for exist for user " + userName);
+        return null;
       }
 
       if (cart.getCustomerId().longValue() != customer.getId().longValue()) {
         response.sendError(404, "Cart code " + code + " does not exist for exist for user " + userName);
+        return null;
       }
+
+      ReadableShippingSummary flatRate = getFlatRate(cart, merchantStore, language);
+      if (flatRate != null) return flatRate;
 
       ShippingQuote quote = orderFacade.getShippingQuote(customer, cart, merchantStore, language);
 
@@ -212,9 +222,12 @@ public class OrderShippingApi {
 
       if (cart == null) {
         response.sendError(404, "Cart id " + code + " does not exist");
+        return null;
       }
 
-      
+      ReadableShippingSummary flatRate = getFlatRate(cart, merchantStore, language);
+      if (flatRate != null) return flatRate;
+
       Delivery addr = new Delivery();
       addr.setPostalCode(address.getPostalCode());
 
@@ -296,5 +309,15 @@ public class OrderShippingApi {
       }
       return null;
     }
+  }
+
+  private ReadableShippingSummary getFlatRate(ShoppingCart cart, MerchantStore store, Language language)
+      throws Exception {
+    ShippingSummary summary = shippingService.getFlatRateSummary(store, cart.getLineItems());
+    if (summary == null) return null;
+
+    ReadableShippingSummaryPopulator populator = new ReadableShippingSummaryPopulator();
+    populator.setPricingService(pricingService);
+    return populator.populate(summary, new ReadableShippingSummary(), store, language);
   }
 }

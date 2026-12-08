@@ -2,6 +2,7 @@ package com.salesmanager.core.business.services.shipping;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.salesmanager.core.business.constants.ShippingConstants;
 import com.salesmanager.core.business.exception.ServiceException;
@@ -54,6 +57,7 @@ import com.salesmanager.core.model.system.CustomIntegrationConfiguration;
 import com.salesmanager.core.model.system.IntegrationConfiguration;
 import com.salesmanager.core.model.system.IntegrationModule;
 import com.salesmanager.core.model.system.MerchantConfiguration;
+import com.salesmanager.core.model.system.MerchantConfigurationType;
 import com.salesmanager.core.modules.integration.IntegrationException;
 import com.salesmanager.core.modules.integration.shipping.model.Packaging;
 import com.salesmanager.core.modules.integration.shipping.model.ShippingQuoteModule;
@@ -65,6 +69,7 @@ import com.salesmanager.core.modules.utils.Encryption;
 public class ShippingServiceImpl implements ShippingService {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(ShippingServiceImpl.class);
+	private static final ObjectMapper CONFIG_MAPPER = new ObjectMapper();
 	
 	
 	private final static String SUPPORTED_COUNTRIES = "SUPPORTED_CNTR";
@@ -179,6 +184,63 @@ public class ShippingServiceImpl implements ShippingService {
 		configuration.setValue(value);
 		merchantConfigurationService.saveOrUpdate(configuration);
 		
+	}
+
+	@Override
+	public void initializeFlatRate(MerchantStore store, BigDecimal fee, BigDecimal freeShippingMinimum)
+			throws ServiceException {
+		if (merchantConfigurationService.getMerchantConfiguration(ShippingConstants.FLAT_RATE_CONFIGURATION, store) != null) {
+			return;
+		}
+
+		MerchantConfiguration configuration = new MerchantConfiguration();
+		configuration.setMerchantStore(store);
+		configuration.setKey(ShippingConstants.FLAT_RATE_CONFIGURATION);
+		configuration.setMerchantConfigurationType(MerchantConfigurationType.CONFIG);
+		configuration.setActive(true);
+		configuration.setValue(CONFIG_MAPPER.createObjectNode()
+				.put("fee", fee)
+				.put("freeShippingMinimum", freeShippingMinimum)
+				.toString());
+		merchantConfigurationService.saveOrUpdate(configuration);
+	}
+
+	@Override
+	public ShippingSummary getFlatRateSummary(MerchantStore store, Collection<ShoppingCartItem> items)
+			throws ServiceException {
+		MerchantConfiguration configuration =
+				merchantConfigurationService.getMerchantConfiguration(ShippingConstants.FLAT_RATE_CONFIGURATION, store);
+		if (configuration == null || !Boolean.TRUE.equals(configuration.getActive())) {
+			return null;
+		}
+
+		JsonNode policy;
+		try {
+			policy = CONFIG_MAPPER.readTree(configuration.getValue());
+		} catch (JsonProcessingException e) {
+			throw new ServiceException(e);
+		}
+		JsonNode fee = policy.path("fee");
+		JsonNode minimum = policy.path("freeShippingMinimum");
+		if (!fee.isNumber() || !minimum.isNumber()
+				|| fee.decimalValue().signum() < 0 || minimum.decimalValue().signum() < 0) {
+			throw new ServiceException("Invalid flat-rate shipping configuration");
+		}
+
+		boolean needsShipping = items.stream().anyMatch(item -> !item.isProductVirtual());
+		BigDecimal merchandise = items.stream()
+				.map(item -> item.getItemPrice().multiply(BigDecimal.valueOf(item.getQuantity())))
+				.reduce(BigDecimal.ZERO, BigDecimal::add);
+		BigDecimal amount = !needsShipping || merchandise.compareTo(minimum.decimalValue()) >= 0
+				? BigDecimal.ZERO : fee.decimalValue();
+
+		ShippingSummary summary = new ShippingSummary();
+		summary.setShippingQuote(needsShipping);
+		summary.setFreeShipping(amount.signum() == 0);
+		summary.setShipping(amount);
+		summary.setHandling(BigDecimal.ZERO);
+		summary.setShippingModule(ShippingConstants.FLAT_RATE_MODULE);
+		return summary;
 	}
 	
 	@Override

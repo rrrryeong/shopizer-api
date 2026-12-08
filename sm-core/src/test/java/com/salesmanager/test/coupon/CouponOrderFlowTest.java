@@ -5,6 +5,7 @@ import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import com.salesmanager.core.business.constants.ShippingConstants;
 import com.salesmanager.core.business.exception.ServiceException;
 import com.salesmanager.core.business.repositories.order.OrderRepository;
 import com.salesmanager.core.business.services.coupon.CouponService;
@@ -12,7 +13,9 @@ import com.salesmanager.core.business.services.order.OrderServiceImpl;
 import com.salesmanager.core.business.services.order.ordertotal.OrderTotalService;
 import com.salesmanager.core.business.services.payments.PaymentService;
 import com.salesmanager.core.business.services.catalog.product.ProductService;
+import com.salesmanager.core.business.services.shipping.ShippingServiceImpl;
 import com.salesmanager.core.business.services.shoppingcart.ShoppingCartService;
+import com.salesmanager.core.business.services.system.MerchantConfigurationService;
 import com.salesmanager.core.business.services.tax.TaxService;
 import com.salesmanager.core.model.catalog.product.Product;
 import com.salesmanager.core.model.coupon.CouponAttempt;
@@ -24,6 +27,8 @@ import com.salesmanager.core.model.payments.Payment;
 import com.salesmanager.core.model.reference.currency.Currency;
 import com.salesmanager.core.model.reference.language.Language;
 import com.salesmanager.core.model.shoppingcart.*;
+import com.salesmanager.core.model.shipping.ShippingSummary;
+import com.salesmanager.core.model.system.MerchantConfiguration;
 import com.salesmanager.core.model.tax.TaxItem;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -41,12 +46,17 @@ class CouponOrderFlowTest {
     private ShoppingCart cart;
     private Language language;
     private TaxService taxes;
+    private MerchantConfigurationService merchantConfigurations;
 
     @BeforeEach void setup() throws Exception {
         repository = mock(OrderRepository.class); service = new OrderServiceImpl(repository);
         coupons = mock(CouponService.class); payments = mock(PaymentService.class); taxes = mock(TaxService.class);
         ShoppingCartService carts = mock(ShoppingCartService.class); ProductService products = mock(ProductService.class);
         OrderTotalService variations = mock(OrderTotalService.class);
+        merchantConfigurations = mock(MerchantConfigurationService.class);
+        ShippingServiceImpl shipping = new ShippingServiceImpl();
+        ReflectionTestUtils.setField(shipping, "merchantConfigurationService", merchantConfigurations);
+        ReflectionTestUtils.setField(service, "shippingService", shipping);
         ReflectionTestUtils.setField(service, "couponService", coupons);
         ReflectionTestUtils.setField(service, "paymentService", payments);
         ReflectionTestUtils.setField(service, "shoppingCartService", carts);
@@ -101,6 +111,28 @@ class CouponOrderFlowTest {
         assertEquals(0, new BigDecimal("5").compareTo(order.getOrderProducts().stream().map(OrderProduct::getCouponDiscount).reduce(BigDecimal.ZERO, BigDecimal::add)));
         verify(coupons).completeAfterCommit(anyString(), eq(order));
     }
+
+    @Test void flatRateUsesMerchandiseBeforeCouponsAndRecalculatesAfterCartChanges() throws Exception {
+        MerchantConfiguration policy = new MerchantConfiguration();
+        policy.setActive(true);
+        policy.setValue("{\"fee\":3,\"freeShippingMinimum\":30}");
+        when(merchantConfigurations.getMerchantConfiguration(ShippingConstants.FLAT_RATE_CONFIGURATION, store))
+                .thenReturn(policy);
+
+        OrderTotalSummary atMinimum = totals();
+        assertTrue(input.getShippingSummary().isFreeShipping());
+        assertEquals(0, new BigDecimal("25").compareTo(atMinimum.getTotal()));
+
+        input.getProducts().stream().filter(item -> "SKU-B".equals(item.getSku())).findFirst().orElseThrow()
+                .setItemPrice(new BigDecimal("9.00"));
+        OrderTotalSummary belowMinimum = totals();
+        ShippingSummary currentShipping = input.getShippingSummary();
+        assertFalse(currentShipping.isFreeShipping());
+        assertEquals(0, new BigDecimal("3").compareTo(currentShipping.getShipping()));
+        assertEquals(0, new BigDecimal("27").compareTo(belowMinimum.getTotal()));
+        assertEquals(1, belowMinimum.getTotals().stream().filter(t -> "shipping".equals(t.getModule())).count());
+    }
+
     @Test void paymentTimeoutRetainsReservation() throws Exception {
         when(payments.processPayment(any(), any(), any(), any(), any())).thenThrow(new ServiceException(new java.net.SocketTimeoutException("uncertain")));
         assertThrows(ServiceException.class, () -> service.processOrder(order, customer, input.getProducts(), totals(), new Payment(), store));

@@ -66,6 +66,7 @@ import com.salesmanager.core.model.payments.Transaction;
 import com.salesmanager.core.model.payments.TransactionType;
 import com.salesmanager.core.model.reference.language.Language;
 import com.salesmanager.core.model.shipping.ShippingConfiguration;
+import com.salesmanager.core.model.shipping.ShippingSummary;
 import com.salesmanager.core.model.shoppingcart.ShoppingCart;
 import com.salesmanager.core.model.shoppingcart.ShoppingCartItem;
 import com.salesmanager.core.model.tax.TaxItem;
@@ -302,7 +303,12 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
         List<OrderTotal> orderTotals = new ArrayList<OrderTotal>();
         Map<String,OrderTotal> otherPricesTotals = new HashMap<String,OrderTotal>();
 
-        ShippingConfiguration shippingConfiguration = null;
+        if (summary.getOrderSummaryType() == OrderSummaryType.ORDERTOTAL) {
+            ShippingSummary flatRate = shippingService.getFlatRateSummary(store, summary.getProducts());
+            if (flatRate != null) {
+                summary.setShippingSummary(flatRate.isShippingQuote() ? flatRate : null);
+            }
+        }
 
         BigDecimal grandTotal = new BigDecimal(0);
         grandTotal.setScale(2, RoundingMode.HALF_UP);
@@ -439,9 +445,9 @@ public class OrderServiceImpl  extends SalesManagerEntityServiceImpl<Long, Order
             }
 
             //check handling fees
-            shippingConfiguration = shippingService.getShippingConfiguration(store);
             if(summary.getShippingSummary().getHandling()!=null && summary.getShippingSummary().getHandling().doubleValue()>0) {
-                if(shippingConfiguration.getHandlingFees()!=null && shippingConfiguration.getHandlingFees().doubleValue()>0) {
+                ShippingConfiguration shippingConfiguration = shippingService.getShippingConfiguration(store);
+                if(shippingConfiguration != null && shippingConfiguration.getHandlingFees()!=null && shippingConfiguration.getHandlingFees().doubleValue()>0) {
                     OrderTotal handlingubTotal = new OrderTotal();
                     handlingubTotal.setModule(Constants.OT_HANDLING_MODULE_CODE);
                     handlingubTotal.setOrderTotalType(OrderTotalType.HANDLING);
